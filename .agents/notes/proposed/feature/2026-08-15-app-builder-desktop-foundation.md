@@ -33,6 +33,16 @@ Every project has a versioned application specification committed beside its sou
 
 The agent proposes specification changes before generating code. Accepted changes produce source edits, immutable database migrations, and a Git checkpoint. Restoring a code checkpoint never silently reverses a production database migration; data recovery uses an explicit forward migration or an approved backup restore.
 
+## Project domain foundation
+
+`@deepseek-ai/dsh-app-project` owns one durable project aggregate through `ctx.appProjects`. It stores schema-versioned AppSpecs, fixed environment records, provider-neutral cloud requirements, release and incident projections, project lifecycle, and the five-state desktop status. Keeping these records under one revisioned service gives generation, deployment, diagnostics, and UI consumers one authoritative snapshot while their execution plugins remain separate.
+
+Project revision and AppSpec revision are independent. Every project mutation requires the exact current project revision and checks it inside the serialized storage write; accepting a specification increments both revisions, while lifecycle and status changes increment only the project revision. Stale Agent, desktop, or cloud callbacks fail instead of overwriting a later accepted decision.
+
+The first AppSpec schema fixes `nextjs-supabase-vercel-v1` and the development, preview, and production environments. It validates roles, entities, fields, pages, permissions, workflows, integrations, provider-neutral cloud capabilities, and business acceptance scenarios before persistence. Provider credentials, account ids, deployment ids, and vendor API fields do not enter AppSpec; later provider packages own those bindings and their approval rules.
+
+Project phase records durable product progress (`draft`, `specified`, `generating`, `preview-ready`, `production`, `archived`). Transient work and failure are not phases: the generic jobs service retains execution state, releases and incidents retain evidence, and the separate `idle`, `working`, `waiting`, `failed`, or `complete` status feeds the workbench and optional companion without granting authority.
+
 ## Desktop and Harness topology
 
 The desktop application reuses the existing Host and Client division instead of creating a second agent runtime. Electron owns the desktop process lifecycle, starts the Harness Host, loads the built React client through `file://`, and carries Host requests through the IPC bridge anticipated by the [Web server design](../../../../packages/host/webserver/README.md). The renderer has no direct Node.js, credential, shell, or unrestricted filesystem access.

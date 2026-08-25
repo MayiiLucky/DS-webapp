@@ -33,6 +33,16 @@ V0.1 不接受任意框架组合。后续专业模式可以提供版本化且经
 
 agent 在生成代码前提出应用规格变更。用户接受变更后，系统生成源码修改、不可变数据库迁移和 Git 检查点。恢复代码检查点绝不会静默逆转生产数据库迁移；数据恢复必须使用明确的前向迁移或经过批准的备份恢复。
 
+## 项目领域基础
+
+`@deepseek-ai/dsh-app-project` 通过 `ctx.appProjects` 负责一个持久项目聚合。它存储带 schema version 的 AppSpec、固定环境记录、与提供方无关的云资源需求、发布与故障投影、项目生命周期和桌面端五态状态。把这些记录放在一个带 revision 的服务下，使生成、部署、诊断与 UI 消费方共享同一权威快照，同时各自的执行插件保持分离。
+
+项目 revision 与 AppSpec revision 相互独立。每个项目变更都需要精确的当前项目 revision，并在串行存储写入内部检查；接受规格时同时增加两种 revision，而生命周期与状态变更只增加项目 revision。过期 Agent、桌面端或云端回调会失败，而不是覆盖后来接受的决策。
+
+第一版 AppSpec schema 固定 `nextjs-supabase-vercel-v1` 以及 development、preview 和 production 环境。它会在持久化前校验角色、实体、字段、页面、权限、工作流、集成、与提供方无关的云能力和业务验收场景。提供方凭据、账号 id、部署 id 和厂商 API 字段不进入 AppSpec；后续提供方包负责这些绑定及其审批规则。
+
+项目 phase 记录持久产品进度（`draft`、`specified`、`generating`、`preview-ready`、`production`、`archived`）。短暂工作与失败不是 phase：通用 jobs 服务保留执行状态，发布与故障保留证据，独立的 `idle`、`working`、`waiting`、`failed` 或 `complete` 状态为工作台与可选桌宠提供信息而不授予权限。
+
 ## 桌面端与 Harness 拓扑
 
 桌面应用复用现有 Host 和 Client 分层，不创建第二套 agent 运行时。Electron 负责桌面进程生命周期，启动 Harness Host，通过 `file://` 加载构建后的 React 客户端，并通过 [Web 服务器设计](../../../../packages/host/webserver/README.zh.md)已经预留的 IPC 桥接承载 Host 请求。渲染进程不能直接访问 Node.js、凭据、shell 或不受限制的文件系统。

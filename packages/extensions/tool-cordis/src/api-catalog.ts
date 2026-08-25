@@ -396,6 +396,53 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'appProjects',
+    summary: 'Persistent project registry backed by `ctx.storageDomain`.',
+    description: 'Persistent project registry backed by `ctx.storageDomain`. Reads return detached snapshots. Every mutation is serialized by the storage domain, checks the supplied revision at its write-chain slot, persists first, and only then emits `app-project/changed`. Listener failures cannot reverse a committed write.',
+    methods: [
+      {
+        signature: 'async create(request: CreateAppProjectRequest): Promise<AppProjectSnapshot>',
+        description: 'Create one durable draft with the fixed environment set.',
+        parameters: [{ name: 'request', description: 'Non-empty project title.' }],
+        returns: 'the committed detached snapshot.',
+        throws: ['{@link AppProjectError} with `APP_PROJECT_INVALID_SPEC` for invalid input.'],
+      },
+      {
+        signature: 'get(id: AppProjectId): AppProjectSnapshot | undefined',
+        description: 'Return one project without changing it.',
+        parameters: [{ name: 'id', description: 'Project identity.' }],
+        returns: 'a detached snapshot, or `undefined` when unknown.',
+      },
+      {
+        signature: 'list(): AppProjectSnapshot[]',
+        description: 'List detached projects by creation instant, then id.',
+        parameters: [],
+        returns: 'a fresh ordered array.',
+      },
+      {
+        signature: 'async acceptSpec(ref: AppProjectRef, request: AcceptAppSpecRequest): Promise<AppProjectSnapshot>',
+        description: 'Validate and durably accept a complete AppSpec. The service assigns the fixed preset, environment list, and next spec revision. Acceptance moves a draft or previously specified project to `specified`; generated or deployed projects must begin a new generation cycle before replacing the accepted source specification.',
+        parameters: [{ name: 'ref', description: 'Exact current project revision.' }, { name: 'request', description: 'User-approved specification content.' }],
+        returns: 'the committed detached snapshot.',
+        throws: ['{@link AppProjectError} for unknown/stale projects, invalid input, or a disallowed phase.'],
+      },
+      {
+        signature: 'async transition(ref: AppProjectRef, operation: AppProjectOperation): Promise<AppProjectSnapshot>',
+        description: 'Apply one service-owned lifecycle transition and its corresponding status.',
+        parameters: [{ name: 'ref', description: 'Exact current project revision.' }, { name: 'operation', description: 'Generation, preview, production, or archive transition.' }],
+        returns: 'the committed detached snapshot.',
+        throws: ['{@link AppProjectError} for unknown/stale projects or a disallowed phase.'],
+      },
+      {
+        signature: 'async setStatus( ref: AppProjectRef, status: AppBuilderStatus, detail?: AppStatusDetail, ): Promise<AppProjectSnapshot>',
+        description: 'Commit the presentation-independent status. `waiting` and `failed` require detail; other states reject detail. Archived projects remain idle.',
+        parameters: [{ name: 'ref', description: 'Exact current project revision.' }, { name: 'status', description: 'New five-state status.' }, { name: 'detail', description: 'Stable category and owner-facing explanation when required.' }],
+        returns: 'the committed detached snapshot.',
+        throws: ['{@link AppProjectError} for unknown/stale projects or invalid status/detail combinations.'],
+      },
+    ],
+  },
+  {
     key: 'approval',
     summary: 'Approval service that applies session policy before answerers and logs every ask/outcome pair to the requesting session.',
     description: 'Approval service that applies session policy before answerers and logs every ask/outcome pair to the requesting session. It exposes deterministic policy changes to the model through the runtime-context snapshot and switch notices.',
@@ -2478,6 +2525,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: '.signal - the current turn\'s explicit abort signal. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
+    name: 'app-project/changed',
+    mode: 'emit',
+    signature: '\'app-project/changed\'(change: AppProjectChanged): void',
+    summary: 'A project mutation committed to the configured storage backend.',
+    description: 'A project mutation committed to the configured storage backend.',
+    parameters: [{ name: 'change', description: 'operation and authoritative post-commit snapshot.' }],
+  },
+  {
     name: 'approval/request',
     mode: 'waterfall',
     signature: '\'approval/request\'(this: Scoped<ApprovalService>, req: ApprovalRequest, next: () => Promise<ApprovalOutcome>): Promise<ApprovalOutcome>',
@@ -2842,6 +2897,10 @@ export const EVENT_API: readonly EventApiEntry[] = [
 /** Shapes of every exported type the Service and Event signatures reference (transitively), sorted by name. */
 export const TYPE_API: readonly TypeApiEntry[] = [
   {
+    name: 'AcceptAppSpecRequest',
+    declaration: 'export interface AcceptAppSpecRequest {\n    readonly family: AppFamily;\n    readonly name: string;\n    readonly description: string;\n    readonly roles: readonly AppRoleSpec[];\n    readonly entities: readonly AppEntitySpec[];\n    readonly pages: readonly AppPageSpec[];\n    readonly permissions: readonly AppPermissionSpec[];\n    readonly workflows: readonly AppWorkflowSpec[];\n    readonly integrations: readonly AppIntegrationSpec[];\n    readonly cloudResources: readonly AppCloudResourceRequirement[];\n    readonly acceptanceScenarios: readonly AppAcceptanceScenario[];\n}',
+  },
+  {
     name: 'AdapterRegistrationHandle',
     declaration: 'export interface AdapterRegistrationHandle {\n    (): void;\n    replace(providers: string[]): void;\n}',
   },
@@ -2886,6 +2945,98 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ApiKeyRecord {\n    readonly kind: \'api-key\';\n    readonly key?: string;\n    readonly env?: Readonly<Record<string, string>>;\n}',
   },
   {
+    name: 'AppAcceptanceScenario',
+    declaration: 'export interface AppAcceptanceScenario {\n    readonly key: AppSpecKey;\n    readonly name: string;\n    readonly steps: readonly string[];\n    readonly expected: string;\n}',
+  },
+  {
+    name: 'AppBuilderStatus',
+    declaration: 'export type AppBuilderStatus = \'idle\' | \'working\' | \'waiting\' | \'failed\' | \'complete\';',
+  },
+  {
+    name: 'AppCloudCapability',
+    declaration: 'export type AppCloudCapability = \'source\' | \'database\' | \'authentication\' | \'storage\' | \'realtime\' | \'deployment\';',
+  },
+  {
+    name: 'AppCloudResourceRequirement',
+    declaration: 'export interface AppCloudResourceRequirement {\n    readonly key: AppSpecKey;\n    readonly capability: AppCloudCapability;\n    readonly environment: AppEnvironmentName;\n    readonly required: boolean;\n}',
+  },
+  {
+    name: 'AppEntitySpec',
+    declaration: 'export interface AppEntitySpec {\n    readonly key: AppSpecKey;\n    readonly name: string;\n    readonly fields: readonly AppFieldSpec[];\n}',
+  },
+  {
+    name: 'AppEnvironmentName',
+    declaration: 'export type AppEnvironmentName = \'development\' | \'preview\' | \'production\';',
+  },
+  {
+    name: 'AppEnvironmentSnapshot',
+    declaration: 'export interface AppEnvironmentSnapshot {\n    readonly name: AppEnvironmentName;\n    readonly status: AppEnvironmentStatus;\n}',
+  },
+  {
+    name: 'AppEnvironmentStatus',
+    declaration: 'export type AppEnvironmentStatus = \'unconfigured\' | \'planning\' | \'ready\' | \'degraded\' | \'failed\';',
+  },
+  {
+    name: 'AppFamily',
+    declaration: 'export type AppFamily = \'operational\' | \'transactional\' | \'content\' | \'data\';',
+  },
+  {
+    name: 'AppFieldKind',
+    declaration: 'export type AppFieldKind = \'text\' | \'number\' | \'boolean\' | \'date\' | \'datetime\' | \'relation\';',
+  },
+  {
+    name: 'AppFieldSpec',
+    declaration: 'export interface AppFieldSpec {\n    readonly key: AppSpecKey;\n    readonly name: string;\n    readonly kind: AppFieldKind;\n    readonly required: boolean;\n    readonly relationEntity?: AppSpecKey | undefined;\n}',
+  },
+  {
+    name: 'AppIncidentSnapshot',
+    declaration: 'export interface AppIncidentSnapshot {\n    readonly id: AppIncidentId;\n    readonly environment: AppEnvironmentName;\n    readonly status: \'open\' | \'resolved\';\n    readonly severity: \'degraded\' | \'outage\';\n    readonly affectedBehavior: string;\n    readonly summary: string;\n    readonly releaseId?: AppReleaseId | undefined;\n    readonly createdAt: string;\n    readonly resolvedAt?: string | undefined;\n}',
+  },
+  {
+    name: 'AppIntegrationSpec',
+    declaration: 'export interface AppIntegrationSpec {\n    readonly key: AppSpecKey;\n    readonly capability: \'email\' | \'payments\' | \'ai\' | \'external-api\';\n    readonly description: string;\n    readonly required: boolean;\n}',
+  },
+  {
+    name: 'AppPageSpec',
+    declaration: 'export interface AppPageSpec {\n    readonly key: AppSpecKey;\n    readonly path: string;\n    readonly title: string;\n    readonly allowedRoles: readonly AppSpecKey[];\n}',
+  },
+  {
+    name: 'AppPermissionSpec',
+    declaration: 'export interface AppPermissionSpec {\n    readonly role: AppSpecKey;\n    readonly entity: AppSpecKey;\n    readonly actions: readonly (\'create\' | \'read\' | \'update\' | \'delete\')[];\n}',
+  },
+  {
+    name: 'AppProjectChanged',
+    declaration: 'export interface AppProjectChanged {\n    readonly operation: AppProjectChangeOperation;\n    readonly project: AppProjectSnapshot;\n}',
+  },
+  {
+    name: 'AppProjectChangeOperation',
+    declaration: 'export type AppProjectChangeOperation = \'created\' | \'spec-accepted\' | \'phase-changed\' | \'status-changed\';',
+  },
+  {
+    name: 'AppProjectOperation',
+    declaration: 'export type AppProjectOperation = \'begin-generation\' | \'mark-preview-ready\' | \'promote-production\' | \'archive\';',
+  },
+  {
+    name: 'AppProjectPhase',
+    declaration: 'export type AppProjectPhase = \'draft\' | \'specified\' | \'generating\' | \'preview-ready\' | \'production\' | \'archived\';',
+  },
+  {
+    name: 'AppProjectRef',
+    declaration: 'export interface AppProjectRef {\n    readonly id: AppProjectId;\n    readonly revision: number;\n}',
+  },
+  {
+    name: 'AppProjectSnapshot',
+    declaration: 'export interface AppProjectSnapshot extends AppProjectRef {\n    readonly title: string;\n    readonly phase: AppProjectPhase;\n    readonly status: AppBuilderStatus;\n    readonly statusDetail?: AppStatusDetail | undefined;\n    readonly spec?: AppSpec | undefined;\n    readonly environments: readonly AppEnvironmentSnapshot[];\n    readonly releases: readonly AppReleaseSnapshot[];\n    readonly incidents: readonly AppIncidentSnapshot[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'AppReleaseSnapshot',
+    declaration: 'export interface AppReleaseSnapshot {\n    readonly id: AppReleaseId;\n    readonly environment: \'preview\' | \'production\';\n    readonly sourceRevision: string;\n    readonly specRevision: number;\n    readonly migrations: readonly string[];\n    readonly health: \'pending\' | \'healthy\' | \'unhealthy\';\n    readonly createdAt: string;\n}',
+  },
+  {
+    name: 'AppRoleSpec',
+    declaration: 'export interface AppRoleSpec {\n    readonly key: AppSpecKey;\n    readonly name: string;\n}',
+  },
+  {
     name: 'ApprovalOutcome',
     declaration: 'export type ApprovalOutcome = \'allowed-once\' | \'rejected\' | \'cancelled\' | \'unavailable\';',
   },
@@ -2900,6 +3051,26 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ApprovalService',
     declaration: 'export class ApprovalService extends Service {\n    static Config: z<Config>;\n    constructor(ctx: Context, public config: Config);\n    setPolicy(agent: Agent, policy: ApprovalPolicy): void;\n    async request(req: ApprovalRequest): Promise<ApprovalOutcome>;\n    overrideOf(session: Session): ApprovalPolicy | undefined;\n}',
+  },
+  {
+    name: 'AppSpec',
+    declaration: 'export interface AppSpec extends AcceptAppSpecRequest {\n    readonly schemaVersion: 1;\n    readonly revision: number;\n    readonly preset: AppTechnologyPreset;\n    readonly environments: readonly [\n        \'development\',\n        \'preview\',\n        \'production\'\n    ];\n}',
+  },
+  {
+    name: 'AppStatusDetail',
+    declaration: 'export interface AppStatusDetail {\n    readonly code: string;\n    readonly message: string;\n}',
+  },
+  {
+    name: 'AppTechnologyPreset',
+    declaration: 'export type AppTechnologyPreset = \'nextjs-supabase-vercel-v1\';',
+  },
+  {
+    name: 'AppWorkflowSpec',
+    declaration: 'export interface AppWorkflowSpec {\n    readonly key: AppSpecKey;\n    readonly name: string;\n    readonly trigger: string;\n    readonly steps: readonly AppWorkflowStepSpec[];\n}',
+  },
+  {
+    name: 'AppWorkflowStepSpec',
+    declaration: 'export interface AppWorkflowStepSpec {\n    readonly key: AppSpecKey;\n    readonly kind: \'data\' | \'notification\' | \'integration\';\n    readonly description: string;\n}',
   },
   {
     name: 'AskUserQuestionAnswer',
@@ -3184,6 +3355,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'CreateAgentOptions',
     declaration: 'export interface CreateAgentOptions {\n    readonly sessionId: SessionId;\n    readonly meta?: {\n        readonly cwd?: string;\n        readonly parentSession?: SessionId;\n        readonly seedLength?: number;\n        readonly origin?: \'subagent\';\n        readonly delegationDepth?: number;\n        readonly agentPreset?: string;\n    };\n    readonly seed?: readonly SessionEvent[];\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
+  },
+  {
+    name: 'CreateAppProjectRequest',
+    declaration: 'export interface CreateAppProjectRequest {\n    readonly title: string;\n}',
   },
   {
     name: 'CreateGoalRequest',

@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-08-15-app-builder-desktop-foundation.md
-2026-08-15-app-builder-desktop-foundation.md: a01054c5a61cd845e1fe526bea62a85c4fbc523c
-2026-08-15-app-builder-desktop-foundation.zh.md: f2889074c4fddced863752e59cb9b69bbfa80a39
+2026-08-15-app-builder-desktop-foundation.md: 8cf88833f87df6a61dfffbea470c198beca962e4
+2026-08-15-app-builder-desktop-foundation.zh.md: 7639aea541736e5661d8454ae5d1e102ceb164a7
