@@ -52,6 +52,11 @@
 .stackNote span { display: grid; gap: 2px; }
 .stackNote small { color: var(--dsw-alias-label-tertiary); font-size: 9px; }
 .error { margin: 0; color: var(--dsw-alias-state-error-primary); font-size: 11px; }
+.workspaceField { display: grid; gap: 5px; }
+.workspaceField > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.workspaceField input { min-width: 0; }
+.workspaceField button, .checkpoints button { min-height: 30px; padding: 0 9px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-base); font: inherit; font-size: 10px; cursor: pointer; }
+.workspaceField small { color: var(--dsw-alias-label-tertiary); font-size: 9px; line-height: 14px; }
 
 .previewPanel { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--dsw-alias-bg-module-platform); }
 .previewHeader { flex: 0 0 66px; padding-inline: 18px; background: var(--dsw-alias-bg-layer-1); }
@@ -70,6 +75,7 @@
 .emptyPreview > span { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--dsw-alias-border-l3); border-radius: 6px; color: var(--dsw-alias-label-secondary); }
 .emptyPreview h2 { margin: 16px 0 6px; font-size: 18px; letter-spacing: 0; }
 .emptyPreview p { max-width: 360px; margin: 0; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 18px; }
+.previewFrame { flex: 1; width: 100%; min-height: 0; border: 0; background: white; }
 
 .specPreview { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .specPreview nav { display: flex; align-items: center; justify-content: space-between; padding: 16px 22px; border-bottom: 1px solid var(--dsw-alias-border-l1); font-size: 11px; }
@@ -91,17 +97,29 @@
 .summaryStrip div { display: flex; align-items: center; gap: 7px; font-size: 12px; }
 .summaryStrip > span { color: var(--dsw-alias-label-secondary); font-size: 10px; }
 .summaryStrip small { color: var(--dsw-alias-label-tertiary); font-size: 9px; }
+.buildProgress { display: grid; gap: 7px; padding: 12px 16px; border-bottom: 1px solid var(--dsw-alias-border-l2); }
+.buildProgress h3 { margin: 0 0 2px; color: var(--dsw-alias-label-secondary); font-size: 11px; }
+.buildProgress div { display: flex; align-items: center; gap: 7px; color: var(--dsw-alias-label-secondary); font-size: 10px; }
 .structureGroup, .environments { padding: 12px 16px; border-bottom: 1px solid var(--dsw-alias-border-l2); }
 .structureGroup h3, .environments h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; color: var(--dsw-alias-label-secondary); font-size: 11px; font-weight: 650; }
 .structureGroup h3 small { margin-left: auto; color: var(--dsw-alias-label-tertiary); font-size: 9px; }
 .resourceRow, .environments > div { display: flex; align-items: center; justify-content: space-between; min-width: 0; min-height: 27px; padding-left: 23px; color: var(--dsw-alias-label-secondary); font-size: 10px; }
 .resourceRow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resourceRow small { color: var(--dsw-alias-label-tertiary); }
+.groupEmpty { margin: 4px 0 0; padding-left: 23px; color: var(--dsw-alias-label-tertiary); font-size: 9px; line-height: 15px; }
+.checkpoints { padding: 12px 16px; border-bottom: 1px solid var(--dsw-alias-border-l2); }
+.checkpoints h3 { display: flex; margin: 0 0 8px; color: var(--dsw-alias-label-secondary); font-size: 11px; }
+.checkpoints h3 small { margin-left: auto; color: var(--dsw-alias-label-tertiary); }
+.checkpoints > div { display: flex; align-items: center; gap: 8px; min-height: 38px; border-top: 1px solid var(--dsw-alias-border-l1); }
+.checkpoints > div > span { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.checkpoints strong { overflow: hidden; color: var(--dsw-alias-label-secondary); font-size: 10px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.checkpoints span small, .checkpoints em { color: var(--dsw-alias-label-tertiary); font-size: 9px; font-style: normal; }
+.checkpoints button:disabled { cursor: default; opacity: .55; }
 .environments > div { padding-left: 0; border-top: 1px solid var(--dsw-alias-border-l1); }
 .environments strong { color: var(--dsw-alias-label-tertiary); font-size: 9px; font-weight: 550; }
 .environments strong[data-status='ready'] { color: var(--dsw-alias-state-success-primary); }
 .environments strong[data-status='failed'], .environments strong[data-status='degraded'] { color: var(--dsw-alias-state-error-primary); }
-.releaseActions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding: 16px; }
+.releaseActions { display: grid; grid-template-columns: 1fr; gap: 7px; padding: 16px; }
 .releaseActions button { height: 32px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 6px; color: var(--dsw-alias-label-tertiary); background: var(--dsw-alias-button-primary-dimmed); font: inherit; font-size: 10px; cursor: not-allowed; }
 .releaseActions small { grid-column: 1 / -1; text-align: center; color: var(--dsw-alias-label-tertiary); font-size: 9px; }
 

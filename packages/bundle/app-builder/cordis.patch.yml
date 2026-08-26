@@ -7,6 +7,9 @@
   disabled: true
 
 - insert:
+    - id: app-runtime-local
+      name: '@deepseek-ai/dsh-app-runtime-local'
+
     - id: app-project
       name: '@deepseek-ai/dsh-app-project'
 

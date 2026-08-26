@@ -19,6 +19,7 @@ describe('dsh-app-builder bundle', () => {
     expect(parsed).toEqual([
       { id: 'ui-conversation', name: '@deepseek-ai/dsh-client-ui-conversation', disabled: true },
       { insert: [
+        { id: 'app-runtime-local', name: '@deepseek-ai/dsh-app-runtime-local' },
         { id: 'app-project', name: '@deepseek-ai/dsh-app-project' },
         { id: 'ui-app-builder', name: '@deepseek-ai/dsh-client-ui-app-builder' },
       ] },

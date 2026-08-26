@@ -4,9 +4,13 @@
  */
 
 import { z } from 'zod'
+import type { AppRuntimeRevision } from '@deepseek-ai/dsh-app-runtime/types'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import type {
   AppIncidentId,
+  AppBuildRunId,
+  AppCheckpointId,
   AppProjectId,
   AppReleaseId,
   AppSpecKey,
@@ -17,6 +21,10 @@ const isoInstant = z.iso.datetime({ offset: true })
 const key = nonEmpty.regex(/^[a-z][a-z0-9-]*$/).transform(value => value as AppSpecKey)
 const releaseId = z.string().transform(value => value as AppReleaseId)
 const incidentId = z.string().transform(value => value as AppIncidentId)
+const buildRunId = z.string().transform(value => value as AppBuildRunId)
+const checkpointId = z.string().transform(value => value as AppCheckpointId)
+const sessionId = z.string().transform(value => value as SessionId)
+const runtimeRevision = nonEmpty.transform(value => value as AppRuntimeRevision)
 const environmentName = z.enum(['development', 'preview', 'production'])
 
 const role = z.object({ key, name: nonEmpty }).strict()
@@ -161,7 +169,10 @@ export const appSpecSchema = z.object({
 const environment = z.object({ name: environmentName, status: z.enum([
   'unconfigured', 'planning', 'ready', 'degraded', 'failed',
 ]) }).strict()
-const statusDetail = z.object({ code: key, message: nonEmpty }).strict()
+const statusDetail = z.object({
+  code: nonEmpty.regex(/^[a-z][a-z0-9-]*$/),
+  message: nonEmpty,
+}).strict()
 const release = z.object({
   id: releaseId,
   environment: z.enum(['preview', 'production']),
@@ -190,6 +201,65 @@ const incident = z.object({
   }
 })
 
+const runtimeFileChange = z.object({
+  path: nonEmpty,
+  operation: z.enum(['added', 'modified', 'deleted', 'renamed']),
+  previousPath: nonEmpty.optional(),
+}).strict().superRefine((value, ctx) => {
+  if ((value.operation === 'renamed') !== (value.previousPath !== undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'previousPath is present exactly for renamed files' })
+  }
+})
+
+const workspace = z.object({ path: nonEmpty, sessionId }).strict()
+const checkpoint = z.object({
+  id: checkpointId,
+  runId: buildRunId.optional(),
+  sourceRevision: runtimeRevision,
+  label: nonEmpty,
+  changes: z.array(runtimeFileChange),
+  createdAt: isoInstant,
+}).strict()
+const build = z.object({
+  id: buildRunId,
+  sessionId,
+  specRevision: z.number().int().positive(),
+  sourcePhase: z.enum(['specified', 'preview-ready', 'production']),
+  startSeq: z.number().int().nonnegative(),
+  status: z.enum(['running', 'waiting', 'failed', 'succeeded']),
+  stage: z.enum(['checkpoint', 'harness', 'files', 'preview', 'complete']),
+  baselineCheckpointId: checkpointId.optional(),
+  resultCheckpointId: checkpointId.optional(),
+  changes: z.array(runtimeFileChange),
+  detail: statusDetail.optional(),
+  startedAt: isoInstant,
+  finishedAt: isoInstant.optional(),
+}).strict().superRefine((value, ctx) => {
+  if ((value.status === 'waiting' || value.status === 'failed') !== (value.detail !== undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'build detail is present exactly for waiting or failed status' })
+  }
+  if ((value.status === 'running') === (value.finishedAt !== undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'finishedAt is absent exactly while a build is running' })
+  }
+  if (value.status === 'succeeded' && value.stage !== 'complete') {
+    ctx.addIssue({ code: 'custom', message: 'succeeded builds require complete stage' })
+  }
+})
+const preview = z.object({
+  status: z.enum(['stopped', 'starting', 'ready', 'failed']),
+  url: nonEmpty.optional(),
+  checkpointId: checkpointId.optional(),
+  detail: nonEmpty.optional(),
+  updatedAt: isoInstant,
+}).strict().superRefine((value, ctx) => {
+  if ((value.status === 'starting' || value.status === 'ready') !== (value.url !== undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'preview URL is present exactly while starting or ready' })
+  }
+  if ((value.status === 'failed') !== (value.detail !== undefined)) {
+    ctx.addIssue({ code: 'custom', message: 'preview detail is present exactly for failed status' })
+  }
+})
+
 /** Validates one complete durable project record. */
 export const appProjectRecordSchema = z.object({
   revision: z.number().int().positive(),
@@ -198,6 +268,11 @@ export const appProjectRecordSchema = z.object({
   status: z.enum(['idle', 'working', 'waiting', 'failed', 'complete']),
   statusDetail: statusDetail.optional(),
   spec: appSpecSchema.optional(),
+  workspace: workspace.optional(),
+  builds: z.array(build),
+  checkpoints: z.array(checkpoint),
+  currentCheckpointId: checkpointId.optional(),
+  preview,
   environments: z.array(environment).length(3),
   releases: z.array(release),
   incidents: z.array(incident),
@@ -209,6 +284,31 @@ export const appProjectRecordSchema = z.object({
   }
   if (value.phase !== 'draft' && value.spec === undefined) {
     ctx.addIssue({ code: 'custom', message: 'non-draft projects require an accepted spec' })
+  }
+  const checkpointIds = new Set(value.checkpoints.map(candidate => candidate.id))
+  if (checkpointIds.size !== value.checkpoints.length) {
+    ctx.addIssue({ code: 'custom', path: ['checkpoints'], message: 'checkpoint ids must be unique' })
+  }
+  const buildIds = new Set(value.builds.map(candidate => candidate.id))
+  if (buildIds.size !== value.builds.length) {
+    ctx.addIssue({ code: 'custom', path: ['builds'], message: 'build ids must be unique' })
+  }
+  if (value.currentCheckpointId !== undefined && !checkpointIds.has(value.currentCheckpointId)) {
+    ctx.addIssue({ code: 'custom', path: ['currentCheckpointId'], message: 'current checkpoint must exist' })
+  }
+  if (value.preview.checkpointId !== undefined && !checkpointIds.has(value.preview.checkpointId)) {
+    ctx.addIssue({ code: 'custom', path: ['preview', 'checkpointId'], message: 'preview checkpoint must exist' })
+  }
+  for (const [index, candidate] of value.builds.entries()) {
+    if (candidate.baselineCheckpointId !== undefined && !checkpointIds.has(candidate.baselineCheckpointId)) {
+      ctx.addIssue({ code: 'custom', path: ['builds', index, 'baselineCheckpointId'], message: 'baseline checkpoint must exist' })
+    }
+    if (candidate.resultCheckpointId !== undefined && !checkpointIds.has(candidate.resultCheckpointId)) {
+      ctx.addIssue({ code: 'custom', path: ['builds', index, 'resultCheckpointId'], message: 'result checkpoint must exist' })
+    }
+  }
+  if (value.builds.filter(candidate => candidate.status === 'running').length > 1) {
+    ctx.addIssue({ code: 'custom', path: ['builds'], message: 'at most one build may be running' })
   }
   const names = value.environments.map(environmentValue => environmentValue.name)
   if (names.join(',') !== 'development,preview,production') {
@@ -222,6 +322,6 @@ export type AppProjectRecord = z.infer<typeof appProjectRecordSchema>
 /** Storage-domain declaration for App Builder projects. */
 export const appProjectDomainSpec = defineDomain({
   name: 'app_project',
-  version: 1,
+  version: 2,
   tables: { projects: domainTable<AppProjectId, AppProjectRecord>(appProjectRecordSchema) },
 })

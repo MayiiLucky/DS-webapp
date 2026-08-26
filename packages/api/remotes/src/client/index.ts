@@ -28,6 +28,7 @@ export type { ApiRemoteForwardedEvent } from '../types.ts'
 // declaration the Host emits rather than a flattened restatement of it.
 export type {} from '@deepseek-ai/dsh-commands/types'
 export type {} from '@deepseek-ai/dsh-app-project/types'
+export type {} from '@deepseek-ai/dsh-app-runtime/types'
 export type {} from '@deepseek-ai/dsh-cordis-host-runner/types'
 export type {} from '@deepseek-ai/dsh-credentials/types'
 export type {} from '@deepseek-ai/dsh-llm/types'
@@ -99,7 +100,11 @@ export type { FileReferenceCandidate } from '@deepseek-ai/dsh-file-reference/typ
 export type { SessionReferenceMentionCandidate } from '@deepseek-ai/dsh-session-reference/types'
 export type {
   AcceptAppSpecRequest,
+  AppBuildRunId,
+  AppBuildRunSnapshot,
   AppBuilderStatus,
+  AppCheckpointId,
+  AppCheckpointSnapshot,
   AppEnvironmentName,
   AppEnvironmentSnapshot,
   AppFamily,
@@ -109,11 +114,16 @@ export type {
   AppProjectPhase,
   AppProjectRef,
   AppProjectSnapshot,
+  AppPreviewSnapshot,
   AppSpec,
   AppSpecKey,
   AppStatusDetail,
   CreateAppProjectRequest,
 } from '@deepseek-ai/dsh-app-project/types'
+export type {
+  AppRuntimeFileChange,
+  AppRuntimeRevision,
+} from '@deepseek-ai/dsh-app-runtime/types'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {

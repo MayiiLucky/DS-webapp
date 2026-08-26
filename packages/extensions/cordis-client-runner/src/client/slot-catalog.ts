@@ -104,6 +104,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     slotInject: '',
     declaredBy: 'an entry in \'root\' (client-ui-layout), so it exists while that entry is mounted',
     occupants: [
+      'client-ui-app-builder AppBuilderWorkbench',
       'client-ui-conversation ConversationRoot',
     ],
     replaceRisk: 'shadows-shipped-ui',

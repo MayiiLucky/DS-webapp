@@ -5,6 +5,11 @@
  */
 
 import type { Branded } from '@deepseek-ai/dsh-brand'
+import type {
+  AppRuntimeFileChange,
+  AppRuntimeRevision,
+} from '@deepseek-ai/dsh-app-runtime/types'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 /** Stable identity of one generated-application project. */
 export type AppProjectId = Branded<'AppProjectId'>
@@ -17,6 +22,12 @@ export type AppIncidentId = Branded<'AppIncidentId'>
 
 /** Stable key inside one application specification. */
 export type AppSpecKey = Branded<'AppSpecKey'>
+
+/** Stable identity of one Harness-backed build attempt. */
+export type AppBuildRunId = Branded<'AppBuildRunId'>
+
+/** Stable identity of one restorable source checkpoint. */
+export type AppCheckpointId = Branded<'AppCheckpointId'>
 
 /** Application families supported by the V0.1 generation path. */
 export type AppFamily = 'operational' | 'transactional' | 'content' | 'data'
@@ -36,6 +47,12 @@ export type AppProjectPhase = 'draft' | 'specified' | 'generating' | 'preview-re
 /** Presentation-independent status consumed by the workbench and desktop companion. */
 export type AppBuilderStatus = 'idle' | 'working' | 'waiting' | 'failed' | 'complete'
 
+/** Observable stage of one App Builder generation run. */
+export type AppBuildStage = 'checkpoint' | 'harness' | 'files' | 'preview' | 'complete'
+
+/** Durable outcome of one generation run. */
+export type AppBuildRunStatus = 'running' | 'waiting' | 'failed' | 'succeeded'
+
 /** Mutations allowed after an application specification has been accepted. */
 export type AppProjectOperation = 'begin-generation' | 'mark-preview-ready' | 'promote-production' | 'archive'
 
@@ -53,6 +70,74 @@ export interface AppStatusDetail {
   readonly code: string
   /** Explanation shown to project owners. */
   readonly message: string
+}
+
+/** Local workspace and Harness session bound to one generated project. */
+export interface AppWorkspaceBinding {
+  /** Canonical workspace root in the active App Runtime execution world. */
+  readonly path: string
+  /** Dedicated Harness session whose working directory is this workspace. */
+  readonly sessionId: SessionId
+}
+
+/** One immutable restorable source checkpoint. */
+export interface AppCheckpointSnapshot {
+  /** Stable project-local checkpoint identity. */
+  readonly id: AppCheckpointId
+  /** Build attempt that created the checkpoint, absent for a pre-run baseline. */
+  readonly runId?: AppBuildRunId | undefined
+  /** Provider revision supplied back to App Runtime restore. */
+  readonly sourceRevision: AppRuntimeRevision
+  /** User-facing checkpoint label. */
+  readonly label: string
+  /** Ordered changes from the preceding checkpoint. */
+  readonly changes: readonly AppRuntimeFileChange[]
+  /** ISO-8601 creation instant. */
+  readonly createdAt: string
+}
+
+/** One Harness-backed generation attempt and its exact lifecycle interval. */
+export interface AppBuildRunSnapshot {
+  /** Stable run identity. */
+  readonly id: AppBuildRunId
+  /** Harness session that owns the generation turn. */
+  readonly sessionId: SessionId
+  /** Accepted AppSpec revision rendered into the Build Brief. */
+  readonly specRevision: number
+  /** Project phase restored when generation fails before a result checkpoint. */
+  readonly sourcePhase: 'specified' | 'preview-ready' | 'production'
+  /** First session event sequence that may belong to this run. */
+  readonly startSeq: number
+  /** Current durable run outcome. */
+  readonly status: AppBuildRunStatus
+  /** Current or terminal execution stage. */
+  readonly stage: AppBuildStage
+  /** Pre-run workspace checkpoint once capture succeeds. */
+  readonly baselineCheckpointId?: AppCheckpointId | undefined
+  /** Generated-source checkpoint once file capture succeeds. */
+  readonly resultCheckpointId?: AppCheckpointId | undefined
+  /** Ordered source changes captured at the result checkpoint. */
+  readonly changes: readonly AppRuntimeFileChange[]
+  /** Waiting or failure detail. */
+  readonly detail?: AppStatusDetail | undefined
+  /** ISO-8601 start instant. */
+  readonly startedAt: string
+  /** ISO-8601 terminal instant. */
+  readonly finishedAt?: string | undefined
+}
+
+/** Durable projection of the managed local development preview. */
+export interface AppPreviewSnapshot {
+  /** Preview lifecycle state. */
+  readonly status: 'stopped' | 'starting' | 'ready' | 'failed'
+  /** Browser URL present while starting or ready. */
+  readonly url?: string | undefined
+  /** Source checkpoint currently served, when known. */
+  readonly checkpointId?: AppCheckpointId | undefined
+  /** Owner-facing failure detail present exactly for failed state. */
+  readonly detail?: string | undefined
+  /** ISO-8601 instant of the latest state transition. */
+  readonly updatedAt: string
 }
 
 /** One application role referenced by pages and permissions. */
@@ -277,6 +362,16 @@ export interface AppProjectSnapshot extends AppProjectRef {
   readonly statusDetail?: AppStatusDetail | undefined
   /** Accepted application specification; absent while draft. */
   readonly spec?: AppSpec | undefined
+  /** Claimed source workspace and dedicated Harness session. */
+  readonly workspace?: AppWorkspaceBinding | undefined
+  /** Generation attempts in start order. */
+  readonly builds: readonly AppBuildRunSnapshot[]
+  /** Restorable source checkpoints in creation order. */
+  readonly checkpoints: readonly AppCheckpointSnapshot[]
+  /** Checkpoint currently represented by workspace files. */
+  readonly currentCheckpointId?: AppCheckpointId | undefined
+  /** Managed development preview state. */
+  readonly preview: AppPreviewSnapshot
   /** Fixed environment records in privilege order. */
   readonly environments: readonly AppEnvironmentSnapshot[]
   /** Recorded deployments, oldest first. */
@@ -296,7 +391,15 @@ export interface CreateAppProjectRequest {
 }
 
 /** Operations emitted after a durable project commit. */
-export type AppProjectChangeOperation = 'created' | 'spec-accepted' | 'phase-changed' | 'status-changed'
+export type AppProjectChangeOperation =
+  | 'created'
+  | 'spec-accepted'
+  | 'phase-changed'
+  | 'status-changed'
+  | 'build-started'
+  | 'build-changed'
+  | 'checkpoint-restored'
+  | 'preview-changed'
 
 /** Post-commit project notification. */
 export interface AppProjectChanged {

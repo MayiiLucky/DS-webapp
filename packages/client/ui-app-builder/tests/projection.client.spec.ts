@@ -6,7 +6,8 @@ import { AppProjectProjection } from '../src/client/projection.ts'
 
 const project = (revision: number, title = 'Studio'): AppProjectSnapshot => ({
   id: 'app-1' as AppProjectSnapshot['id'], revision, title, phase: revision === 1 ? 'draft' : 'specified',
-  status: revision === 1 ? 'idle' : 'complete', environments: [
+  status: revision === 1 ? 'idle' : 'complete', builds: [], checkpoints: [],
+  preview: { status: 'stopped', updatedAt: `2026-08-26T01:00:0${revision}.000Z` }, environments: [
     { name: 'development', status: 'unconfigured' },
     { name: 'preview', status: 'unconfigured' },
     { name: 'production', status: 'unconfigured' },
@@ -21,6 +22,9 @@ function remote(overrides: Partial<ClientRemote['appProjects']> = {}): ClientRem
     list: vi.fn().mockResolvedValue({ ok: true, value: [] }),
     create: vi.fn().mockResolvedValue({ ok: true, value: project(1) }),
     acceptSpec: vi.fn().mockResolvedValue({ ok: true, value: project(2) }),
+    startBuild: vi.fn().mockResolvedValue({ ok: true, value: project(2) }),
+    restoreCheckpoint: vi.fn().mockResolvedValue({ ok: true, value: project(2) }),
+    restartPreview: vi.fn().mockResolvedValue({ ok: true, value: project(2) }),
     get: vi.fn(), transition: vi.fn(), setStatus: vi.fn(),
     ...overrides,
   }
@@ -63,6 +67,9 @@ describe('AppProjectProjection', () => {
     expect(projection.getSnapshot().projects[0]?.revision).toBe(2)
     await expect(projection.create('Studio')).resolves.toMatchObject({ revision: 1 })
     await expect(projection.acceptSpec(project(1), request)).resolves.toMatchObject({ revision: 2 })
+    await expect(projection.startBuild(project(1), 'session-1' as never)).resolves.toMatchObject({ revision: 2 })
+    await expect(projection.restoreCheckpoint(project(1), 'checkpoint-1' as never)).resolves.toMatchObject({ revision: 2 })
+    await expect(projection.restartPreview(project(1))).resolves.toMatchObject({ revision: 2 })
     await projection.refresh()
 
     const failed = new AppProjectProjection(remote({

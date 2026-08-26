@@ -9,6 +9,9 @@
 
 ```mermaid
 flowchart LR
+  pkg_app_runtime["app-runtime"]
+  svc_appRuntime["ctx.appRuntime<br/>Generated application workspace runtime"]
+  pkg_app_runtime_local["app-runtime-local"]
   pkg_app_project["app-project"]
   svc_appProjects["ctx.appProjects<br/>Durable App Builder project registry"]
   pkg_ui_app_builder["ui-app-builder"]
@@ -215,6 +218,8 @@ flowchart LR
   pkg_api_gateway --> svc_typertGateway
   pkg_apiproxy --> svc_apiProxy
   pkg_app_project --> svc_appProjects
+  pkg_app_runtime --> svc_appRuntime
+  pkg_app_runtime_local --> svc_appRuntime
   pkg_approval --> svc_approval
   pkg_attachment --> svc_attachments
   pkg_attachment_local --> svc_attachments
@@ -321,6 +326,7 @@ flowchart LR
   svc_agents --> pkg_subagent_inprocess
   svc_apiProxy --> pkg_connection
   svc_appProjects --> pkg_ui_app_builder
+  svc_appRuntime --> pkg_app_project
   svc_approval --> pkg_tool_bash
   svc_approval --> pkg_tools
   svc_attachments --> pkg_host_runtime
@@ -432,7 +438,8 @@ flowchart LR
 
 | ctx 键 | 角色 | 所属包 | 实现 | 直接消费方 | 配套插件 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `ctx.appProjects` | `core` | [`app-project`](../packages/app-builder/app-project) | - | `ui-app-builder` | - | 拥有已确认的 AppSpec revision、lifecycle 与 status 变更、environment、release 和 incident；浏览器与未来的桌面端消费方通过其生成的 Remote namespace 使用该服务。 |
+| `ctx.appRuntime` | `seam` | [`app-runtime`](../packages/app-builder/app-runtime) | [`app-runtime-local`](../packages/app-builder/app-runtime-local) | [`app-project`](../packages/app-builder/app-project) | - | 在一个与 Provider 无关的能力后方，持有已占用源码工作区、不可变检查点、精确恢复和受管预览进程。 |
+| `ctx.appProjects` | `core` | [`app-project`](../packages/app-builder/app-project) | - | `ui-app-builder` | - | 拥有已确认 AppSpec revision、Harness 构建区间、检查点引用、预览状态、lifecycle、environment、release 和 incident；浏览器与未来桌面端消费方通过其生成的 Remote namespace 使用该服务。 |
 | `ctx.attachments` | `seam` | [`attachment`](../packages/attachment/attachment) | [`attachment-local`](../packages/attachment/attachment-local) | `host-runtime`, [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | 宿主会在会话事件之前提交已接受的图片；提供方适配器将已授权的持久引用解析为提供方原生内容。 |
 | `ctx.llm` | `seam` | [`llm`](../packages/llm/llm) | [`llm-deepseek`](../packages/llm/llm-deepseek), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`llm-replay`](../packages/test-support/llm-replay) | [`agent-loop`](../packages/core/agent-loop), [`compaction-basic`](../packages/compaction/compaction-basic) | - | 适配器注册提供方实现；agent loop（智能体循环）与压缩功能调用提供方无关的流服务。 |
 | `ctx.tokenMeter` | `core` | [`token-meter`](../packages/llm/token-meter) | - | [`compaction-basic`](../packages/compaction/compaction-basic) | - | 拥有按会话隔离的回放折叠区；压力消费方共享不可变且带修订版本的测量结果。 |

@@ -863,6 +863,9 @@ importers:
       '@deepseek-ai/dsh-app-project':
         specifier: workspace:^
         version: link:../../app-builder/app-project
+      '@deepseek-ai/dsh-app-runtime':
+        specifier: workspace:^
+        version: link:../../app-builder/app-runtime
       '@deepseek-ai/dsh-commands':
         specifier: workspace:^
         version: link:../../interaction/commands
@@ -915,18 +918,64 @@ importers:
       '@deepseek-ai/cordis':
         specifier: workspace:^
         version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-agent':
+        specifier: workspace:^
+        version: link:../../core/agent
+      '@deepseek-ai/dsh-app-runtime':
+        specifier: workspace:^
+        version: link:../app-runtime
       '@deepseek-ai/dsh-brand':
         specifier: workspace:^
         version: link:../../util/brand
       '@deepseek-ai/dsh-invariants':
         specifier: workspace:^
         version: link:../../runtime-diagnostics/invariants
+      '@deepseek-ai/dsh-llm':
+        specifier: workspace:^
+        version: link:../../llm/llm
+      '@deepseek-ai/dsh-session':
+        specifier: workspace:^
+        version: link:../../core/session
       '@deepseek-ai/dsh-storage-domain':
         specifier: workspace:^
         version: link:../../storage/storage-domain
       '@deepseek-ai/dsh-typert-protocol':
         specifier: workspace:^
         version: link:../../typert/protocol
+
+  packages/app-builder/app-runtime:
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:^
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-brand':
+        specifier: workspace:^
+        version: link:../../util/brand
+      '@deepseek-ai/dsh-invariants':
+        specifier: workspace:^
+        version: link:../../runtime-diagnostics/invariants
+
+  packages/app-builder/app-runtime-local:
+    dependencies:
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:^
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-app-runtime':
+        specifier: workspace:^
+        version: link:../app-runtime
+      '@deepseek-ai/dsh-invariants':
+        specifier: workspace:^
+        version: link:../../runtime-diagnostics/invariants
+      '@deepseek-ai/dsh-subprocess':
+        specifier: workspace:^
+        version: link:../../subprocess/subprocess
+      '@deepseek-ai/dsh-subprocess-local':
+        specifier: workspace:^
+        version: link:../../subprocess/subprocess-local
 
   packages/attachment/attachment:
     devDependencies:
@@ -1025,6 +1074,12 @@ importers:
       '@deepseek-ai/dsh-app-project':
         specifier: workspace:^
         version: link:../../app-builder/app-project
+      '@deepseek-ai/dsh-app-runtime':
+        specifier: workspace:^
+        version: link:../../app-builder/app-runtime
+      '@deepseek-ai/dsh-app-runtime-local':
+        specifier: workspace:^
+        version: link:../../app-builder/app-runtime-local
       '@deepseek-ai/dsh-client-ui-app-builder':
         specifier: workspace:^
         version: link:../../client/ui-app-builder

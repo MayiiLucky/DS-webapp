@@ -7,6 +7,9 @@ A service can be a core spine service, a swappable capability seam, or a bundle/
 
 ```mermaid
 flowchart LR
+  pkg_app_runtime["app-runtime"]
+  svc_appRuntime["ctx.appRuntime<br/>Generated application workspace runtime"]
+  pkg_app_runtime_local["app-runtime-local"]
   pkg_app_project["app-project"]
   svc_appProjects["ctx.appProjects<br/>Durable App Builder project registry"]
   pkg_ui_app_builder["ui-app-builder"]
@@ -213,6 +216,8 @@ flowchart LR
   pkg_api_gateway --> svc_typertGateway
   pkg_apiproxy --> svc_apiProxy
   pkg_app_project --> svc_appProjects
+  pkg_app_runtime --> svc_appRuntime
+  pkg_app_runtime_local --> svc_appRuntime
   pkg_approval --> svc_approval
   pkg_attachment --> svc_attachments
   pkg_attachment_local --> svc_attachments
@@ -319,6 +324,7 @@ flowchart LR
   svc_agents --> pkg_subagent_inprocess
   svc_apiProxy --> pkg_connection
   svc_appProjects --> pkg_ui_app_builder
+  svc_appRuntime --> pkg_app_project
   svc_approval --> pkg_tool_bash
   svc_approval --> pkg_tools
   svc_attachments --> pkg_host_runtime
@@ -430,7 +436,8 @@ flowchart LR
 
 | ctx key | Role | Owner | Implementations | Direct consumers | Companion plugins | Note |
 | --- | --- | --- | --- | --- | --- | --- |
-| `ctx.appProjects` | `core` | [`app-project`](../packages/app-builder/app-project) | - | `ui-app-builder` | - | Owns accepted AppSpec revisions, lifecycle and status mutations, environments, releases, and incidents; browser and future desktop consumers use its generated Remote namespace. |
+| `ctx.appRuntime` | `seam` | [`app-runtime`](../packages/app-builder/app-runtime) | [`app-runtime-local`](../packages/app-builder/app-runtime-local) | [`app-project`](../packages/app-builder/app-project) | - | Owns claimed source workspaces, immutable checkpoints, exact restore, and managed preview processes behind one provider-neutral capability. |
+| `ctx.appProjects` | `core` | [`app-project`](../packages/app-builder/app-project) | - | `ui-app-builder` | - | Owns accepted AppSpec revisions, Harness build intervals, checkpoint references, preview state, lifecycle, environments, releases, and incidents; browser and future desktop consumers use its generated Remote namespace. |
 | `ctx.attachments` | `seam` | [`attachment`](../packages/attachment/attachment) | [`attachment-local`](../packages/attachment/attachment-local) | `host-runtime`, [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | The host commits accepted images before session events; provider adapters resolve authorized durable references into provider-native content. |
 | `ctx.llm` | `seam` | [`llm`](../packages/llm/llm) | [`llm-deepseek`](../packages/llm/llm-deepseek), [`llm-pi-ai`](../packages/llm/llm-pi-ai), [`llm-replay`](../packages/test-support/llm-replay) | [`agent-loop`](../packages/core/agent-loop), [`compaction-basic`](../packages/compaction/compaction-basic) | - | Adapters register provider implementations; the loop and compaction call the provider-neutral stream service. |
 | `ctx.tokenMeter` | `core` | [`token-meter`](../packages/llm/token-meter) | - | [`compaction-basic`](../packages/compaction/compaction-basic) | - | Owns isolated per-session replay folds; pressure consumers share immutable revisioned measurements. |

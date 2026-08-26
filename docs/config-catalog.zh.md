@@ -320,6 +320,34 @@ export interface Config {
 
 来源：[`packages/core/agent-tool-presentation/src/index.ts:38`](../packages/core/agent-tool-presentation/src/index.ts)
 
+<a id="deepseek-aidsh-app-runtime-local"></a>
+
+## `@deepseek-ai/dsh-app-runtime-local`
+
+需要：`subprocess`
+
+```ts config-catalog
+/** Local App Runtime deployment configuration. */
+export interface Config {
+  /** Git executable resolved in the subprocess provider's execution world. */
+  gitCommand?: string
+  /** Package-manager executable used to launch the fixed Next.js preset. */
+  packageManagerCommand?: string
+  /** First localhost port considered for preview. */
+  previewStartPort?: number
+  /** Number of consecutive localhost ports considered. */
+  previewPortAttempts?: number
+  /** Maximum time for the development server to answer HTTP. */
+  previewReadyTimeoutMs?: number
+  /** Termination grace for managed subprocess trees. */
+  processGraceMs?: number
+  /** Per-stream diagnostic tail retained for Git and preview processes. */
+  commandOutputMaxBytes?: number
+}
+```
+
+来源：[`packages/app-builder/app-runtime-local/src/index.ts:20`](../packages/app-builder/app-runtime-local/src/index.ts)
+
 <a id="deepseek-aidsh-attachment-local"></a>
 
 ## `@deepseek-ai/dsh-attachment-local`
@@ -3227,11 +3255,14 @@ export interface Config {
 - `@deepseek-ai/dsh-agent`（[`packages/core/agent/src/index.ts`](../packages/core/agent/src/index.ts)）
 - `@deepseek-ai/dsh-api-gateway` — 需要 `typert`（[`packages/api/gateway/src/index.ts`](../packages/api/gateway/src/index.ts)）
 - `@deepseek-ai/dsh-api-remotes`（[`packages/api/remotes/src/index.ts`](../packages/api/remotes/src/index.ts)）
+- `@deepseek-ai/dsh-app-builder`（[`packages/bundle/app-builder/src/index.ts`](../packages/bundle/app-builder/src/index.ts)）
+- `@deepseek-ai/dsh-app-project` — 需要 `storageDomain` · `appRuntime` · `agents`（[`packages/app-builder/app-project/src/index.ts`](../packages/app-builder/app-project/src/index.ts)）
 - `@deepseek-ai/dsh-authorization` — 需要 `credentials`（[`packages/credentials/authorization/src/index.ts`](../packages/credentials/authorization/src/index.ts)）
 - `@deepseek-ai/dsh-client-locale`（[`packages/client/locale/src/index.ts`](../packages/client/locale/src/index.ts)）
 - `@deepseek-ai/dsh-client-modules` — 需要 `webServer` · `loader`（[`packages/client/modules/src/index.ts`](../packages/client/modules/src/index.ts)）
 - `@deepseek-ai/dsh-client-runtime`（[`packages/client/runtime/src/index.ts`](../packages/client/runtime/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-agent-preset`（[`packages/client/ui-agent-preset/src/index.ts`](../packages/client/ui-agent-preset/src/index.ts)）
+- `@deepseek-ai/dsh-client-ui-app-builder`（[`packages/client/ui-app-builder/src/index.ts`](../packages/client/ui-app-builder/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-attachment`（[`packages/client/ui-attachment/src/index.ts`](../packages/client/ui-attachment/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-brand-official`（[`packages/client/ui-brand-official/src/index.ts`](../packages/client/ui-brand-official/src/index.ts)）
 - `@deepseek-ai/dsh-client-ui-commands`（[`packages/client/ui-commands/src/index.ts`](../packages/client/ui-commands/src/index.ts)）
@@ -3299,6 +3330,7 @@ export interface Config {
 
 抽象服务类——部署时应改为加载具体的实现包（参见[能力 seam](../.agents/notes/implemented/architecture/2026-06-13-capability-seams.zh.md)）。
 
+- `@deepseek-ai/dsh-app-runtime` — 抽象 `AppRuntime`（[`packages/app-builder/app-runtime/src/index.ts`](../packages/app-builder/app-runtime/src/index.ts)）
 - `@deepseek-ai/dsh-attachment` — 抽象 `AttachmentStore`（[`packages/attachment/attachment/src/index.ts`](../packages/attachment/attachment/src/index.ts)）
 - `@deepseek-ai/dsh-code-runtime` — 抽象 `CodeRuntime`（[`packages/code-runtime/code-runtime/src/index.ts`](../packages/code-runtime/code-runtime/src/index.ts)）
 - `@deepseek-ai/dsh-compaction` — 抽象 `CompactionEngine`（[`packages/compaction/compaction/src/index.ts`](../packages/compaction/compaction/src/index.ts)）

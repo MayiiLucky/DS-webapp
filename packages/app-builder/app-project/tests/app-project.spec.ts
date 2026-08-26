@@ -17,13 +17,18 @@ import AppProjectRegistry, {
 } from '../src/index.ts'
 import type { AcceptAppSpecRequest, AppProjectRef } from '../src/index.ts'
 
-async function harness(pool = new MemoryMediaPool()) {
+async function harness(
+  pool = new MemoryMediaPool(),
+  services: { readonly appRuntime?: object; readonly agents?: object } = {},
+) {
   const ctx = new Context()
   await ctx.plugin(Storage)
   ctx.storage.backend.register('memory', new MemoryStorageBackend(pool))
   const domains = new DomainFacility(ctx, { backend: 'memory', routes: {} })
   ctx.storage.mount('domain', domains)
   ctx.provide('storageDomain', domains)
+  ctx.provide('appRuntime', (services.appRuntime ?? {}) as never)
+  ctx.provide('agents', (services.agents ?? { get: () => undefined }) as never)
   await ctx.plugin(AppProjectRegistry)
   return { ctx, pool, projects: ctx.appProjects }
 }
@@ -95,7 +100,8 @@ describe('App Project Remote contract', () => {
     const { ctx, projects } = await harness()
     expect(projects.typertRemote.namespace).toBe('appProjects')
     expect(remoteMethods(projects).map(marker => marker.method)).toEqual([
-      'create', 'get', 'list', 'acceptSpec', 'transition', 'setStatus',
+      'create', 'get', 'list', 'acceptSpec', 'startBuild', 'restoreCheckpoint', 'restartPreview',
+      'transition', 'setStatus',
     ])
     await ctx.fiber.dispose()
   })
@@ -131,6 +137,9 @@ describe('AppProjectRegistry persistence and acceptance', () => {
       title: 'Booking Studio',
       phase: 'draft',
       status: 'idle',
+      builds: [],
+      checkpoints: [],
+      preview: { status: 'stopped' },
       environments: [
         { name: 'development', status: 'unconfigured' },
         { name: 'preview', status: 'unconfigured' },
@@ -229,6 +238,147 @@ describe('AppProjectRegistry persistence and acceptance', () => {
   })
 })
 
+describe('AppProjectRegistry generation loop', () => {
+  function generationHarness(options: { failResultCheckpoint?: boolean } = {}) {
+    const followup = vi.fn<(message: unknown) => void>()
+    const session = {
+      id: 'session-build-1',
+      header: { cwd: 'C:\\apps\\booking-studio' },
+      events: [],
+    }
+    const agent = { id: session.id, status: 'idle', session, followup }
+    let checkpointCall = 0
+    const readyPreview = {
+      status: 'ready', url: 'http://127.0.0.1:4173', updatedAt: '2026-08-26T02:02:00.000Z',
+    } as const
+    const appRuntime = {
+      stopPreview: vi.fn().mockResolvedValue(undefined),
+      claimWorkspace: vi.fn().mockResolvedValue(session.header.cwd),
+      checkpoint: vi.fn(async () => {
+        checkpointCall += 1
+        if (checkpointCall === 2 && options.failResultCheckpoint === true) throw new Error('git result failed')
+        return checkpointCall === 1
+          ? { revision: 'revision-baseline', changes: [], createdAt: '2026-08-26T02:00:00.000Z' }
+          : {
+            revision: 'revision-result',
+            changes: [{ path: 'app/page.tsx', operation: 'added' }],
+            createdAt: '2026-08-26T02:01:00.000Z',
+          }
+      }),
+      restore: vi.fn().mockResolvedValue(undefined),
+      startPreview: vi.fn().mockResolvedValue(readyPreview),
+      getPreview: vi.fn().mockReturnValue(readyPreview),
+    }
+    return { agent, appRuntime, followup, session }
+  }
+
+  it('turns the accepted AppSpec into one Harness turn, file checkpoint, and ready preview', async () => {
+    const generation = generationHarness()
+    const result = await harness(new MemoryMediaPool(), {
+      appRuntime: generation.appRuntime,
+      agents: { get: () => generation.agent },
+    })
+    contexts.push(result.ctx)
+    const draft = await result.projects.create({ title: 'Booking Studio' })
+    const specified = await result.projects.acceptSpec(draft, spec())
+    const running = await result.projects.startBuild(generation.agent as never, specified)
+
+    expect(running).toMatchObject({ phase: 'generating', status: 'working' })
+    expect(running.builds.at(-1)).toMatchObject({ status: 'running', stage: 'harness' })
+    const prompt = generation.followup.mock.calls[0]?.[0]
+    expect(JSON.stringify(prompt)).toContain('Approved AppSpec revision 1')
+    expect(JSON.stringify(prompt)).toContain('Do not start a persistent development server')
+
+    result.ctx.emit('session/event', generation.session as never, {
+      type: 'turn/end', seq: running.builds.at(-1)!.startSeq, time: Date.now(), data: { turn: 1, reason: { kind: 'completed' } },
+    })
+    await vi.waitFor(() => {
+      expect(result.projects.get(draft.id)).toMatchObject({
+        phase: 'preview-ready', status: 'complete', preview: { status: 'ready', url: 'http://127.0.0.1:4173' },
+      })
+    })
+    const complete = result.projects.get(draft.id)!
+    expect(complete.builds.at(-1)).toMatchObject({
+      status: 'succeeded', stage: 'complete', changes: [{ path: 'app/page.tsx', operation: 'added' }],
+    })
+    expect(complete.checkpoints).toHaveLength(2)
+  })
+
+  it('restores the exact baseline when generated files cannot be checkpointed', async () => {
+    const generation = generationHarness({ failResultCheckpoint: true })
+    const result = await harness(new MemoryMediaPool(), {
+      appRuntime: generation.appRuntime,
+      agents: { get: () => generation.agent },
+    })
+    contexts.push(result.ctx)
+    const draft = await result.projects.create({ title: 'Booking Studio' })
+    const specified = await result.projects.acceptSpec(draft, spec())
+    const running = await result.projects.startBuild(generation.agent as never, specified)
+    result.ctx.emit('session/event', generation.session as never, {
+      type: 'turn/end', seq: running.builds.at(-1)!.startSeq, time: Date.now(), data: { turn: 1, reason: { kind: 'completed' } },
+    })
+    await vi.waitFor(() => { expect(result.projects.get(draft.id)?.status).toBe('failed') })
+    expect(generation.appRuntime.restore).toHaveBeenCalledWith(
+      String(draft.id), generation.session.header.cwd, 'revision-baseline',
+    )
+    expect(result.projects.get(draft.id)).toMatchObject({
+      phase: 'specified', statusDetail: { code: 'checkpoint-failed' }, preview: { status: 'stopped' },
+    })
+  })
+
+  it('restores partial files when the Harness turn ends without completion', async () => {
+    const generation = generationHarness()
+    const result = await harness(new MemoryMediaPool(), {
+      appRuntime: generation.appRuntime,
+      agents: { get: () => generation.agent },
+    })
+    contexts.push(result.ctx)
+    const draft = await result.projects.create({ title: 'Booking Studio' })
+    const specified = await result.projects.acceptSpec(draft, spec())
+    const running = await result.projects.startBuild(generation.agent as never, specified)
+    result.ctx.emit('session/event', generation.session as never, {
+      type: 'turn/end',
+      seq: running.builds.at(-1)!.startSeq,
+      time: Date.now(),
+      data: { turn: 1, reason: { kind: 'error', error: { code: 'SERVER', message: 'provider unavailable' } } },
+    })
+    await vi.waitFor(() => { expect(result.projects.get(draft.id)?.status).toBe('failed') })
+    expect(generation.appRuntime.restore).toHaveBeenCalledWith(
+      String(draft.id), generation.session.header.cwd, 'revision-baseline',
+    )
+    expect(generation.appRuntime.checkpoint).toHaveBeenCalledTimes(1)
+    expect(result.projects.get(draft.id)).toMatchObject({
+      phase: 'specified', statusDetail: { code: 'harness-failed' }, preview: { status: 'stopped' },
+    })
+  })
+
+  it('does not retain preview-ready when the managed process already exited', async () => {
+    const generation = generationHarness()
+    generation.appRuntime.getPreview.mockReturnValue({
+      status: 'failed', detail: 'Preview process exited with code 1.', updatedAt: '2026-08-26T02:02:01.000Z',
+    })
+    const result = await harness(new MemoryMediaPool(), {
+      appRuntime: generation.appRuntime,
+      agents: { get: () => generation.agent },
+    })
+    contexts.push(result.ctx)
+    const draft = await result.projects.create({ title: 'Booking Studio' })
+    const specified = await result.projects.acceptSpec(draft, spec())
+    const running = await result.projects.startBuild(generation.agent as never, specified)
+    result.ctx.emit('session/event', generation.session as never, {
+      type: 'turn/end', seq: running.builds.at(-1)!.startSeq, time: Date.now(), data: { turn: 1, reason: { kind: 'completed' } },
+    })
+    await vi.waitFor(() => {
+      expect(result.projects.get(draft.id)).toMatchObject({
+        phase: 'preview-ready',
+        status: 'failed',
+        statusDetail: { code: 'preview-exited' },
+        preview: { status: 'failed' },
+      })
+    })
+  })
+})
+
 describe('AppProjectRegistry lifecycle and status', () => {
   it('enforces the generation, preview, production, and archive path', async () => {
     const { ctx, projects } = await harness()
@@ -302,6 +452,9 @@ describe('app project durable schema', () => {
       title: 'Booking Studio',
       phase: 'draft',
       status: 'idle',
+      builds: [],
+      checkpoints: [],
+      preview: { status: 'stopped', updatedAt: '2026-08-25T00:00:00.000Z' },
       environments: [
         { name: 'preview', status: 'ready' },
         { name: 'development', status: 'ready' },
@@ -419,6 +572,9 @@ describe('app project durable schema', () => {
       title: 'Booking Studio',
       phase: 'draft',
       status: 'idle',
+      builds: [],
+      checkpoints: [],
+      preview: { status: 'stopped', updatedAt: '2026-08-25T00:00:00.000Z' },
       environments: [
         { name: 'development', status: 'ready' },
         { name: 'preview', status: 'ready' },
@@ -438,6 +594,9 @@ describe('app project durable schema', () => {
       title: 'Booking Studio',
       phase: 'draft',
       status: 'idle',
+      builds: [],
+      checkpoints: [],
+      preview: { status: 'stopped', updatedAt: '2026-08-25T00:00:00.000Z' },
       environments: [
         { name: 'development', status: 'ready' },
         { name: 'preview', status: 'ready' },

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type {
-  AcceptAppSpecRequest, AppBuilderStatus, AppEnvironmentName, AppEnvironmentSnapshot,
+  AcceptAppSpecRequest, AppBuilderStatus, AppCheckpointId, AppEnvironmentName, AppEnvironmentSnapshot,
   AppFamily, AppProjectPhase, AppProjectSnapshot, AppSpecKey,
 } from '@deepseek-ai/dsh-api-remotes/client'
 import {
@@ -16,6 +16,10 @@ export interface AppBuilderWorkbenchInjected {
   hooks: { projects: HostObservable<AppProjectProjectionSnapshot> }
   createProject: (title: string) => Promise<AppProjectSnapshot>
   acceptSpec: (project: AppProjectSnapshot, request: AcceptAppSpecRequest) => Promise<AppProjectSnapshot>
+  pickWorkspace: () => Promise<string | null>
+  startBuild: (project: AppProjectSnapshot, path: string) => Promise<AppProjectSnapshot>
+  restoreCheckpoint: (project: AppProjectSnapshot, checkpointId: AppCheckpointId) => Promise<AppProjectSnapshot>
+  restartPreview: (project: AppProjectSnapshot) => Promise<AppProjectSnapshot>
   refresh: () => Promise<void>
 }
 
@@ -40,6 +44,11 @@ const ENVIRONMENT_KEY = {
 const ENVIRONMENT_STATUS_KEY = {
   unconfigured: 'unconfigured', planning: 'planning', ready: 'ready', degraded: 'degraded', failed: 'failed',
 } satisfies Record<AppEnvironmentSnapshot['status'], AppBuilderKey>
+
+const BUILD_STAGES = [
+  ['checkpoint', 'stageCheckpoint'], ['harness', 'stageHarness'], ['files', 'stageFiles'],
+  ['preview', 'stagePreview'], ['complete', 'stageComplete'],
+] as const
 
 function specKey(value: string): AppSpecKey {
   return value as AppSpecKey
@@ -90,9 +99,13 @@ function formatUpdated(value: string): string {
     .format(new Date(value))
 }
 
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message.trim().length > 0 ? error.message : fallback
+}
+
 /** Durable App Builder workbench replacing the ordinary conversation surface in the optional composition. */
 export function AppBuilderWorkbench({
-  useProjects, createProject, acceptSpec, refresh, t,
+  useProjects, createProject, acceptSpec, pickWorkspace, startBuild, restoreCheckpoint, restartPreview, refresh, t,
 }: AppBuilderWorkbenchProps): ReactNode {
   const projection = useProjects(snapshot => snapshot)
   const [selectedId, setSelectedId] = useState<string>()
@@ -107,6 +120,10 @@ export function AppBuilderWorkbench({
   const [accepting, setAccepting] = useState(false)
   const [error, setError] = useState<string>()
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop')
+  const [workspacePath, setWorkspacePath] = useState('')
+  const [building, setBuilding] = useState(false)
+  const [restoringId, setRestoringId] = useState<string>()
+  const [restarting, setRestarting] = useState(false)
 
   const selected = useMemo(() => projection.projects.find(project => String(project.id) === selectedId), [projection.projects, selectedId])
 
@@ -122,6 +139,7 @@ export function AppBuilderWorkbench({
     setPageTitle(selected.spec?.pages[0]?.title ?? 'Dashboard')
     setPagePath(selected.spec?.pages[0]?.path ?? '/')
     setExpected(selected.spec?.acceptanceScenarios[0]?.expected ?? 'A user can open the page and understand the primary action.')
+    setWorkspacePath(selected.workspace?.path ?? '')
     setError(undefined)
   }, [selected?.id, selected?.revision])
 
@@ -141,6 +159,66 @@ export function AppBuilderWorkbench({
       setCreating(false)
     }
   }
+
+  const chooseWorkspace = async (): Promise<void> => {
+    try {
+      const path = await pickWorkspace()
+      if (path !== null) setWorkspacePath(path)
+    } catch (cause: unknown) {
+      setError(errorMessage(cause, t('operationFailed')))
+    }
+  }
+
+  const generate = async (): Promise<void> => {
+    if (selected?.spec === undefined) return
+    let path = workspacePath
+    if (path.length === 0) {
+      const picked = await pickWorkspace().catch((cause: unknown) => {
+        setError(errorMessage(cause, t('operationFailed')))
+        return null
+      })
+      if (picked === null) return
+      path = picked
+      setWorkspacePath(picked)
+    }
+    setBuilding(true)
+    setError(undefined)
+    try {
+      await startBuild(selected, path)
+    } catch (cause: unknown) {
+      setError(errorMessage(cause, t('operationFailed')))
+    } finally {
+      setBuilding(false)
+    }
+  }
+
+  const restore = async (checkpointId: AppCheckpointId): Promise<void> => {
+    if (selected === undefined) return
+    setRestoringId(String(checkpointId))
+    setError(undefined)
+    try {
+      await restoreCheckpoint(selected, checkpointId)
+    } catch (cause: unknown) {
+      setError(errorMessage(cause, t('operationFailed')))
+    } finally {
+      setRestoringId(undefined)
+    }
+  }
+
+  const restart = async (): Promise<void> => {
+    if (selected === undefined) return
+    setRestarting(true)
+    setError(undefined)
+    try {
+      await restartPreview(selected)
+    } catch (cause: unknown) {
+      setError(errorMessage(cause, t('operationFailed')))
+    } finally {
+      setRestarting(false)
+    }
+  }
+
+  const latestBuild = selected?.builds.at(-1)
 
   const submitSpec = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
@@ -233,10 +311,21 @@ export function AppBuilderWorkbench({
             <label htmlFor="app-expected">{t('expected')}</label>
             <textarea id="app-expected" rows={3} required value={expected} placeholder={t('expectedPlaceholder')} onChange={(event) => { setExpected(event.target.value) }} />
             <div className={css.stackNote}><IconCodeOutline16 /><span><small>{t('fixedStack')}</small>{t('fixedStackValue')}</span></div>
+            <div className={css.workspaceField}>
+              <label htmlFor="app-workspace">{t('workspace')}</label>
+              <div><input id="app-workspace" readOnly value={workspacePath} placeholder={t('emptyFolderHint')} /><button type="button" onClick={() => { void chooseWorkspace() }}>{t('chooseFolder')}</button></div>
+              <small>{t('emptyFolderHint')}</small>
+            </div>
             {error !== undefined && <p className={css.error} role="alert">{error}</p>}
-            <button className={css.primaryButton} type="submit" disabled={accepting}>
-              {accepting ? t('accepting') : t('acceptSpec')}
-            </button>
+            {selected.statusDetail !== undefined && <p className={css.error} role="alert">{selected.statusDetail.message}</p>}
+            <div className={css.formActions}>
+              <button type="submit" disabled={accepting || building}>
+                {accepting ? t('accepting') : t('acceptSpec')}
+              </button>
+              <button className={css.primaryButton} type="button" disabled={selected.spec === undefined || building || selected.builds.some(build => build.status === 'running')} onClick={() => { void generate() }}>
+                {building || latestBuild?.status === 'running' ? t('generating') : t('generate')}
+              </button>
+            </div>
           </form>
         )}
       </aside>
@@ -251,11 +340,15 @@ export function AppBuilderWorkbench({
         </header>
         <div className={css.previewCanvas}>
           <div className={viewport === 'mobile' ? css.browserMobile : css.browser}>
-            <div className={css.browserBar}><i /><i /><i /><span>{selected?.spec?.pages[0]?.path ?? '/'}</span></div>
+            <div className={css.browserBar}><i /><i /><i /><span>{selected?.preview.url ?? selected?.spec?.pages[0]?.path ?? '/'}</span></div>
             {selected === undefined ? (
               <EmptyPreview icon={<IconPlusOutline16 />} title={t('noProjectTitle')} body={t('noProjectBody')} />
             ) : selected.spec === undefined ? (
               <EmptyPreview icon={<IconCodeOutline16 />} title={t('noPreviewTitle')} body={t('noPreviewBody')} />
+            ) : selected.preview.status === 'ready' && selected.preview.url !== undefined ? (
+              <iframe className={css.previewFrame} title={`${selected.title} ${t('preview')}`} src={selected.preview.url} sandbox="allow-forms allow-modals allow-popups allow-same-origin allow-scripts" />
+            ) : selected.preview.status === 'starting' ? (
+              <EmptyPreview icon={<IconRefreshOutline16 />} title={t('previewStarting')} body={selected.preview.url ?? t('previewPendingBody')} />
             ) : (
               <article className={css.specPreview}>
                 <nav><strong>{selected.spec.name}</strong><span>{selected.spec.pages.map(page => page.title).join(' · ')}</span></nav>
@@ -263,7 +356,9 @@ export function AppBuilderWorkbench({
                   <p>{t(PHASE_KEY[selected.phase])} · {t(STATUS_KEY[selected.status])}</p>
                   <h2>{selected.spec.pages[0]?.title}</h2>
                   <span>{selected.spec.description}</span>
-                  <button type="button" disabled title={t('unavailable')}>{t('previewPending')}</button>
+                  {selected.currentCheckpointId === undefined
+                    ? <button type="button" disabled>{t('previewPending')}</button>
+                    : <button type="button" disabled={restarting} onClick={() => { void restart() }}>{restarting ? t('restarting') : t('restartPreview')}</button>}
                 </div>
                 <div className={css.previewRows}>
                   <div><IconCodeOutline16 /><span><small>{t('specification')}</small>{selected.spec.preset}</span></div>
@@ -288,6 +383,33 @@ export function AppBuilderWorkbench({
               <span>{t(PHASE_KEY[selected.phase])}</span>
               <small>{t('updated')} {formatUpdated(selected.updatedAt)}</small>
             </section>
+            {latestBuild !== undefined && <section className={css.buildProgress}>
+              <h3>{t('buildProgress')}</h3>
+              {BUILD_STAGES.map(([stage, label], index) => {
+                const currentIndex = BUILD_STAGES.findIndex(([candidate]) => candidate === latestBuild.stage)
+                const state = index < currentIndex || latestBuild.status === 'succeeded'
+                  ? 'done' : index === currentIndex && latestBuild.status === 'failed' ? 'error' : index === currentIndex ? 'ongoing' : 'warning'
+                return <div key={stage}><StateDot state={state} /><span>{t(label)}</span></div>
+              })}
+            </section>}
+            <StructureGroup icon={<IconCodeOutline16 />} label={t('changedFiles')} count={latestBuild?.changes.length ?? 0}>
+              {latestBuild?.changes.map(change => <ResourceRow key={`${change.operation}:${change.path}`} primary={change.path} secondary={change.operation} />)}
+              {(latestBuild?.changes.length ?? 0) === 0 && <p className={css.groupEmpty}>{t('noChanges')}</p>}
+            </StructureGroup>
+            <section className={css.checkpoints}>
+              <h3>{t('checkpoints')}<small>{selected.checkpoints.length}</small></h3>
+              {selected.checkpoints.length === 0 && <p className={css.groupEmpty}>{t('noCheckpoints')}</p>}
+              {[...selected.checkpoints].reverse().map(checkpoint => (
+                <div key={String(checkpoint.id)}>
+                  <span><strong>{checkpoint.label}</strong><small>{formatUpdated(checkpoint.createdAt)}</small></span>
+                  {selected.currentCheckpointId === checkpoint.id
+                    ? <em>{t('current')}</em>
+                    : <button type="button" disabled={restoringId !== undefined || selected.builds.some(build => build.status === 'running')} onClick={() => { void restore(checkpoint.id) }}>
+                      {restoringId === String(checkpoint.id) ? t('restoring') : t('restore')}
+                    </button>}
+                </div>
+              ))}
+            </section>
             <StructureGroup icon={<IconFolderOpenOutline16 />} label={t('pages')} count={selected.spec?.pages.length ?? 0}>
               {selected.spec?.pages.map(page => <ResourceRow key={String(page.key)} primary={page.title} secondary={page.path} />)}
             </StructureGroup>
@@ -307,7 +429,6 @@ export function AppBuilderWorkbench({
               ))}
             </section>
             <div className={css.releaseActions}>
-              <button type="button" disabled title={t('unavailable')}>{t('generate')}</button>
               <button type="button" disabled title={t('unavailable')}>{t('publish')}</button>
               <small>{t('unavailable')}</small>
             </div>

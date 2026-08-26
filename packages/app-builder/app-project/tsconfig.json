@@ -15,6 +15,18 @@
       "path": "../../../vendor/cordis"
     },
     {
+      "path": "../../core/agent"
+    },
+    {
+      "path": "../app-runtime"
+    },
+    {
+      "path": "../../llm/llm"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
       "path": "../../storage/storage-domain"
     },
     {

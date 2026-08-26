@@ -162,6 +162,8 @@
     { "path": "./packages/storage/storage-domain" },
     { "path": "./packages/feedback/message-feedback" },
     { "path": "./packages/workspace/workspace" },
+    { "path": "./packages/app-builder/app-runtime" },
+    { "path": "./packages/app-builder/app-runtime-local" },
     { "path": "./packages/app-builder/app-project" },
     { "path": "./packages/session/session-title" },
     { "path": "./packages/session/session-title-llm" },

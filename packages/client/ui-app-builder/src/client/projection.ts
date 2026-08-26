@@ -1,7 +1,8 @@
 import type {
-  AcceptAppSpecRequest, AppProjectChanged, AppProjectSnapshot, ClientRemote,
+  AcceptAppSpecRequest, AppCheckpointId, AppProjectChanged, AppProjectSnapshot, ClientRemote, SessionId,
 } from '@deepseek-ai/dsh-api-remotes/client'
 
+/** Immutable browser read model merged from list results and committed project events. */
 export interface AppProjectProjectionSnapshot {
   readonly phase: 'loading' | 'ready' | 'error'
   readonly projects: readonly AppProjectSnapshot[]
@@ -29,12 +30,18 @@ export class AppProjectProjection {
     private readonly listen: (listener: (change: AppProjectChanged) => void) => () => void,
   ) {}
 
+  /** Return the current immutable projection snapshot. */
   getSnapshot = (): AppProjectProjectionSnapshot => this.snapshot
+  /** Subscribe to projection changes. */
   subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
   }
 
+  /**
+   * Subscribe before the initial list.
+   * @returns the projection disposer.
+   */
   start(): () => void {
     this.stopEvent = this.listen((change) => { this.adopt(change.project) })
     void this.refresh()
@@ -44,6 +51,7 @@ export class AppProjectProjection {
     }
   }
 
+  /** Reconcile the authoritative project list without regressing event revisions. */
   async refresh(): Promise<void> {
     if (this.snapshot.projects.length === 0) this.publish({ phase: 'loading', projects: this.snapshot.projects })
     const result = await this.remote.list()
@@ -59,6 +67,11 @@ export class AppProjectProjection {
     this.publish({ phase: 'ready', projects: ordered([...merged.values()]) })
   }
 
+  /**
+   * Create and adopt one durable project draft.
+   * @param title - owner-facing project title.
+   * @returns the committed project snapshot.
+   */
   async create(title: string): Promise<AppProjectSnapshot> {
     const result = await this.remote.create({ title })
     if (!result.ok) throw new Error(result.error.message)
@@ -66,11 +79,58 @@ export class AppProjectProjection {
     return result.value
   }
 
+  /**
+   * Accept and adopt a complete specification against the exact project revision.
+   * @param project - current authoritative project snapshot.
+   * @param request - complete minimum AppSpec request.
+   * @returns the committed specified project snapshot.
+   */
   async acceptSpec(project: AppProjectSnapshot, request: AcceptAppSpecRequest): Promise<AppProjectSnapshot> {
     const result = await this.remote.acceptSpec(
       { id: project.id, revision: project.revision },
       request,
     )
+    if (!result.ok) throw new Error(result.error.message)
+    this.adopt(result.value)
+    return result.value
+  }
+
+  /**
+   * Start Harness generation through the Workspace-bound Session.
+   * @param project - current authoritative project snapshot.
+   * @param sessionId - live Session bound to the selected Workspace.
+   * @returns the committed running build snapshot.
+   */
+  async startBuild(project: AppProjectSnapshot, sessionId: SessionId): Promise<AppProjectSnapshot> {
+    const result = await this.remote.startBuild(sessionId, { id: project.id, revision: project.revision })
+    if (!result.ok) throw new Error(result.error.message)
+    this.adopt(result.value)
+    return result.value
+  }
+
+  /**
+   * Restore one project-recorded source checkpoint and its preview.
+   * @param project - current authoritative project snapshot.
+   * @param checkpointId - checkpoint identity already recorded by this project.
+   * @returns the committed restored project snapshot.
+   */
+  async restoreCheckpoint(project: AppProjectSnapshot, checkpointId: AppCheckpointId): Promise<AppProjectSnapshot> {
+    const result = await this.remote.restoreCheckpoint(
+      { id: project.id, revision: project.revision },
+      checkpointId,
+    )
+    if (!result.ok) throw new Error(result.error.message)
+    this.adopt(result.value)
+    return result.value
+  }
+
+  /**
+   * Restart preview for the project's current generated checkpoint.
+   * @param project - current authoritative project snapshot.
+   * @returns the committed preview-ready project snapshot.
+   */
+  async restartPreview(project: AppProjectSnapshot): Promise<AppProjectSnapshot> {
+    const result = await this.remote.restartPreview({ id: project.id, revision: project.revision })
     if (!result.ok) throw new Error(result.error.message)
     this.adopt(result.value)
     return result.value

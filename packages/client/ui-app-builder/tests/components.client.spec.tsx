@@ -9,6 +9,7 @@ afterEach(cleanup)
 
 const draft: AppProjectSnapshot = {
   id: 'app-1' as AppProjectSnapshot['id'], revision: 1, title: 'Flow Studio', phase: 'draft', status: 'idle',
+  builds: [], checkpoints: [], preview: { status: 'stopped', updatedAt: '2026-08-26T01:00:00.000Z' },
   environments: [
     { name: 'development', status: 'unconfigured' },
     { name: 'preview', status: 'planning' },
@@ -39,6 +40,10 @@ function props(projects: readonly AppProjectSnapshot[], overrides: Partial<AppBu
     useProjects: selector => selector({ phase: 'ready', projects }),
     createProject: vi.fn().mockResolvedValue(draft),
     acceptSpec: vi.fn().mockResolvedValue(specified),
+    pickWorkspace: vi.fn().mockResolvedValue('C:\\apps\\flow-studio'),
+    startBuild: vi.fn().mockResolvedValue(specified),
+    restoreCheckpoint: vi.fn().mockResolvedValue(specified),
+    restartPreview: vi.fn().mockResolvedValue(specified),
     refresh: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } as AppBuilderWorkbenchProps
@@ -80,7 +85,7 @@ describe('AppBuilderWorkbench', () => {
     expect(screen.queryByText('private transport detail')).toBeNull()
   })
 
-  it('accepts the explicit first-slice AppSpec and never pretends generation is available', async () => {
+  it('accepts the explicit first-slice AppSpec and keeps generation gated on the committed spec', async () => {
     const acceptSpec = vi.fn<AppBuilderWorkbenchProps['acceptSpec']>().mockResolvedValue(specified)
     render(<AppBuilderWorkbench {...props([draft], { acceptSpec })} />)
     expect(await screen.findByText(en.noPreviewTitle)).toBeTruthy()
@@ -114,6 +119,16 @@ describe('AppBuilderWorkbench', () => {
     fireEvent.click(screen.getByRole('button', { name: en.acceptSpec }))
     expect((await screen.findByRole('alert')).textContent).toBe(en.operationFailed)
     expect(screen.queryByText('private stack')).toBeNull()
+  })
+
+  it('selects a workspace and sends the accepted project through the real build action', async () => {
+    const pickWorkspace = vi.fn().mockResolvedValue('C:\\apps\\flow-studio')
+    const startBuild = vi.fn().mockResolvedValue(specified)
+    render(<AppBuilderWorkbench {...props([specified], { pickWorkspace, startBuild })} />)
+    fireEvent.click(await screen.findByRole('button', { name: en.chooseFolder }))
+    await waitFor(() => { expect(pickWorkspace).toHaveBeenCalledOnce() })
+    fireEvent.click(screen.getByRole('button', { name: en.generate }))
+    await waitFor(() => { expect(startBuild).toHaveBeenCalledWith(specified, 'C:\\apps\\flow-studio') })
   })
 
   it('renders every durable status and switches the selected project', async () => {

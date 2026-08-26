@@ -98,12 +98,21 @@ const GROUP_ORDER = [
 
 const SERVICE_ROLES: ServiceRole[] = [
   {
+    key: 'appRuntime',
+    pkg: 'app-runtime',
+    title: 'Generated application workspace runtime',
+    mode: 'seam',
+    implementations: ['app-runtime-local'],
+    consumers: ['app-project'],
+    note: 'Owns claimed source workspaces, immutable checkpoints, exact restore, and managed preview processes behind one provider-neutral capability.',
+  },
+  {
     key: 'appProjects',
     pkg: 'app-project',
     title: 'Durable App Builder project registry',
     mode: 'core',
     consumers: ['ui-app-builder'],
-    note: 'Owns accepted AppSpec revisions, lifecycle and status mutations, environments, releases, and incidents; browser and future desktop consumers use its generated Remote namespace.',
+    note: 'Owns accepted AppSpec revisions, Harness build intervals, checkpoint references, preview state, lifecycle, environments, releases, and incidents; browser and future desktop consumers use its generated Remote namespace.',
   },
   {
     key: 'attachments',

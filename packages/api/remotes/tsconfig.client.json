@@ -21,6 +21,9 @@
       "path": "../../app-builder/app-project"
     },
     {
+      "path": "../../app-builder/app-runtime"
+    },
+    {
       "path": "../../client/connection/tsconfig.client.json"
     },
     {

@@ -10,15 +10,15 @@ G4.1 引入了持久 App Project aggregate，但 Host 之外还没有消费方�
 
 ## 决策
 
-`AppProjectRegistry` 成为 `TypertRemoteService`，在 `appProjects` 下生成六个方法：create、get、list、acceptSpec、transition 与 setStatus。Remote 边界类型只来自包的公开 `./types` 子路径。`api-remotes` 挂载生成的 contribution 并转发提交后的 `app-project/changed` 事件；`host-apiproxy` 是 Host 订阅方，因此直接导入事件属主的类型边界。
+`AppProjectRegistry` 成为 `TypertRemoteService`，在 `appProjects` 下生成九个方法：create、get、list、acceptSpec、startBuild、restoreCheckpoint、restartPreview、transition 与 setStatus。Remote 边界类型只来自包的公开类型子路径。`api-remotes` 挂载生成的 contribution 并转发提交后的 `app-project/changed` 事件；`host-apiproxy` 是 Host 订阅方，因此直接导入事件属主的类型边界。
 
 浏览器包持有一个私有 `AppProjectProjection`。它在初始 list 之前订阅事件，按 revision 合并列表结果，忽略过期事件，并发布不可变的有序快照。Projection 通过 `inject.hooks` 跨越 slot 边界；项目选择与表单草稿保留在工作台本地。App Project 业务数据不会进入 UI store 或 Session log。
 
-可选的 `dsh-app-builder` bundle 叠加在 Web 组合上。它增加 Host 项目服务，并用 App Builder 工作台替换 `ui-conversation` 行。标准 Web bundle 不变。工作台可创建持久草稿并确认完整的最小规格。预览明确由规格支撑；因为没有组合执行 provider，“生成”和“发布”保持禁用。
+可选的 `dsh-app-builder` bundle 叠加在 Web 组合上。它增加本地 App Runtime Provider 与 Host 项目服务，并用 App Builder 工作台替换 `ui-conversation` 行。标准 Web bundle 不变。工作台可创建持久草稿、确认完整的最小规格、在所选 Workspace 中启动 Harness 生成、显示受管预览并恢复已记录检查点。由于尚未组合部署 Provider，“发布”保持禁用。[生成闭环决策](2026-08-26-app-builder-generation-loop.zh.md)负责源码与预览执行。
 
 ## 失败边界
 
-Remote envelope 保留技术 code 与 message。工作台将操作失败转换成可重试的通用文案，绝不呈现 stack trace、credential、provider payload 或 transport 细节。项目 status 仍是面向所有者的五态控制信号；未来的 job、release 与 incident 负责保留技术证据和恢复操作。
+Remote envelope 保留技术 code 与 message。工作台对输入与 transport 失败使用通用重试文案，并显示面向修正的持久项目或预览详情，但绝不呈现 stack trace、credential 或原始 provider payload。项目 status 仍是面向所有者的五态控制信号；未来的 job、release 与 incident 负责保留技术证据和恢复操作。
 
 ## 考虑过的替代方案
 
@@ -26,13 +26,13 @@ Remote envelope 保留技术 code 与 message。工作台将操作失败转换�
 
 **全局替换标准 Web 组合**——不采用。聊天仍是独立且受支持的产品界面；App Builder 作为可选叠加层存在，使两个组合无需在一个 UI 插件内部增加模式分支即可分别演进。
 
-**在 provider 尚不存在时启用“生成”和“发布”**——不采用。可点击的占位操作会暗示源码、预览、云资源或部署已经完成，而目前唯一提交的产物只是 AppSpec。
+**在部署 Provider 尚不存在时启用“发布”**——不采用。可点击的占位操作会暗示云资源或部署已经完成，而实际上还没有 release。
 
 ## 结果
 
 - 未来的桌面端、浏览器、provider 与桌宠消费方共用同一条 Host 变更路径。
 - 标准聊天与 App Builder 是两个独立组合，而不是一个 UI 插件内部的模式分支。
-- G4.2 已可真实使用，但不会声称已经具备代码生成、预览、云连接或部署。
+- 工作台提供本地生成与预览，但不会声称已经连接云端或完成部署。
 - 后续 generator 必须消费已确认 AppSpec，并通过该 Remote 服务提交 lifecycle/status 变更，而不能另建一套项目记录。
 
 ## 验证

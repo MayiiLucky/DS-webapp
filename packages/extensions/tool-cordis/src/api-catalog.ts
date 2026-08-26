@@ -401,40 +401,58 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Persistent project registry backed by `ctx.storageDomain`. Reads return detached snapshots. Every mutation is serialized by the storage domain, checks the supplied revision at its write-chain slot, persists first, and only then emits `app-project/changed`. Listener failures cannot reverse a committed write.',
     methods: [
       {
-        signature: 'async create(request: CreateAppProjectRequest): Promise<AppProjectSnapshot>',
+        signature: '@Remote async create(request: CreateAppProjectRequest): Promise<AppProjectSnapshot>',
         description: 'Create one durable draft with the fixed environment set.',
         parameters: [{ name: 'request', description: 'Non-empty project title.' }],
         returns: 'the committed detached snapshot.',
         throws: ['{@link AppProjectError} with `APP_PROJECT_INVALID_SPEC` for invalid input.'],
       },
       {
-        signature: 'get(id: AppProjectId): AppProjectSnapshot | undefined',
+        signature: '@Remote get(id: AppProjectId): AppProjectSnapshot | undefined',
         description: 'Return one project without changing it.',
         parameters: [{ name: 'id', description: 'Project identity.' }],
         returns: 'a detached snapshot, or `undefined` when unknown.',
       },
       {
-        signature: 'list(): AppProjectSnapshot[]',
+        signature: '@Remote list(): AppProjectSnapshot[]',
         description: 'List detached projects by creation instant, then id.',
         parameters: [],
         returns: 'a fresh ordered array.',
       },
       {
-        signature: 'async acceptSpec(ref: AppProjectRef, request: AcceptAppSpecRequest): Promise<AppProjectSnapshot>',
+        signature: '@Remote async acceptSpec(ref: AppProjectRef, request: AcceptAppSpecRequest): Promise<AppProjectSnapshot>',
         description: 'Validate and durably accept a complete AppSpec. The service assigns the fixed preset, environment list, and next spec revision. Acceptance moves a draft or previously specified project to `specified`; generated or deployed projects must begin a new generation cycle before replacing the accepted source specification.',
         parameters: [{ name: 'ref', description: 'Exact current project revision.' }, { name: 'request', description: 'User-approved specification content.' }],
         returns: 'the committed detached snapshot.',
         throws: ['{@link AppProjectError} for unknown/stale projects, invalid input, or a disallowed phase.'],
       },
       {
-        signature: 'async transition(ref: AppProjectRef, operation: AppProjectOperation): Promise<AppProjectSnapshot>',
+        signature: '@Remote async startBuild(agent: Agent, ref: AppProjectRef): Promise<AppProjectSnapshot>',
+        description: 'Capture a pre-run checkpoint, send the accepted AppSpec to one exact live Harness Agent, and persist the run interval before the Agent can append.',
+        parameters: [{ name: 'agent', description: 'dedicated live Agent resolved from the wire session id.' }, { name: 'ref', description: 'exact current project revision.' }],
+        returns: 'the latest committed project after the Build Brief is admitted.',
+      },
+      {
+        signature: '@Remote async restoreCheckpoint( ref: AppProjectRef, checkpointId: AppCheckpointId, ): Promise<AppProjectSnapshot>',
+        description: 'Restore one recorded checkpoint, then restart preview from those exact files.',
+        parameters: [{ name: 'ref', description: 'exact current project revision.' }, { name: 'checkpointId', description: 'project-local recorded checkpoint identity.' }],
+        returns: 'the committed preview-ready project.',
+      },
+      {
+        signature: '@Remote async restartPreview(ref: AppProjectRef): Promise<AppProjectSnapshot>',
+        description: 'Restart preview for the current generated checkpoint without another model turn.',
+        parameters: [{ name: 'ref', description: 'exact current project revision.' }],
+        returns: 'the committed project with a ready preview.',
+      },
+      {
+        signature: '@Remote async transition(ref: AppProjectRef, operation: AppProjectOperation): Promise<AppProjectSnapshot>',
         description: 'Apply one service-owned lifecycle transition and its corresponding status.',
         parameters: [{ name: 'ref', description: 'Exact current project revision.' }, { name: 'operation', description: 'Generation, preview, production, or archive transition.' }],
         returns: 'the committed detached snapshot.',
         throws: ['{@link AppProjectError} for unknown/stale projects or a disallowed phase.'],
       },
       {
-        signature: 'async setStatus( ref: AppProjectRef, status: AppBuilderStatus, detail?: AppStatusDetail, ): Promise<AppProjectSnapshot>',
+        signature: '@Remote async setStatus( ref: AppProjectRef, status: AppBuilderStatus, detail?: AppStatusDetail, ): Promise<AppProjectSnapshot>',
         description: 'Commit the presentation-independent status. `waiting` and `failed` require detail; other states reject detail. Archived projects remain idle.',
         parameters: [{ name: 'ref', description: 'Exact current project revision.' }, { name: 'status', description: 'New five-state status.' }, { name: 'detail', description: 'Stable category and owner-facing explanation when required.' }],
         returns: 'the committed detached snapshot.',
@@ -464,6 +482,47 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read the session override without applying the configured default.',
         parameters: [{ name: 'session', description: 'session whose log supplies the override.' }],
         returns: 'the last logged policy, or `undefined` without one.',
+      },
+    ],
+  },
+  {
+    key: 'appRuntime',
+    summary: 'Swappable runtime for one generated application\'s source workspace.',
+    description: 'Swappable runtime for one generated application\'s source workspace. A provider owns workspace claiming, immutable checkpoints, exact restore, and the development preview process in one execution world.',
+    methods: [
+      {
+        signature: 'abstract claimWorkspace(claimId: AppRuntimeClaimId, cwd: string): Promise<string>',
+        description: 'Claim an empty workspace or verify its existing claim.',
+        parameters: [{ name: 'claimId', description: 'project-derived opaque claim identity.' }, { name: 'cwd', description: 'absolute workspace root in this provider\'s execution world.' }],
+        returns: 'the canonical workspace root.',
+      },
+      {
+        signature: 'abstract checkpoint( claimId: AppRuntimeClaimId, cwd: string, label: string, previousRevision?: AppRuntimeRevision, ): Promise<AppRuntimeCheckpoint>',
+        description: 'Commit all source changes as one immutable checkpoint.',
+        parameters: [{ name: 'claimId', description: 'owning workspace claim.' }, { name: 'cwd', description: 'previously claimed canonical workspace root.' }, { name: 'label', description: 'concise checkpoint label for provider history.' }, { name: 'previousRevision', description: 'prior checkpoint used to derive file changes.' }],
+        returns: 'the new revision, ordered change list, and creation instant.',
+      },
+      {
+        signature: 'abstract restore( claimId: AppRuntimeClaimId, cwd: string, revision: AppRuntimeRevision, ): Promise<void>',
+        description: 'Restore a claimed workspace exactly to one provider revision.',
+        parameters: [{ name: 'claimId', description: 'owning workspace claim.' }, { name: 'cwd', description: 'claimed canonical workspace root.' }, { name: 'revision', description: 'recorded checkpoint revision.' }],
+      },
+      {
+        signature: 'abstract startPreview( claimId: AppRuntimeClaimId, cwd: string, signal?: AbortSignal, ): Promise<AppRuntimePreview>',
+        description: 'Replace any existing preview with one serving the current workspace.',
+        parameters: [{ name: 'claimId', description: 'owning workspace claim.' }, { name: 'cwd', description: 'claimed canonical workspace root.' }, { name: 'signal', description: 'cancellation while resolving readiness.' }],
+        returns: 'the ready preview state.',
+      },
+      {
+        signature: 'abstract stopPreview(claimId: AppRuntimeClaimId): Promise<void>',
+        description: 'Stop and drain one managed preview. Unknown claims are idempotent.',
+        parameters: [{ name: 'claimId', description: 'owning workspace claim.' }],
+      },
+      {
+        signature: 'abstract getPreview(claimId: AppRuntimeClaimId): AppRuntimePreview | undefined',
+        description: 'Read the latest process-local preview state.',
+        parameters: [{ name: 'claimId', description: 'owning workspace claim.' }],
+        returns: 'a detached state, or undefined before any preview attempt.',
       },
     ],
   },
@@ -2533,6 +2592,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'change', description: 'operation and authoritative post-commit snapshot.' }],
   },
   {
+    name: 'app-runtime/preview-changed',
+    mode: 'emit',
+    signature: '\'app-runtime/preview-changed\'(change: AppRuntimePreviewChanged): void',
+    summary: 'A managed App Runtime preview changed state.',
+    description: 'A managed App Runtime preview changed state.',
+    parameters: [{ name: 'change', description: 'claim identity and authoritative preview state.' }],
+  },
+  {
     name: 'approval/request',
     mode: 'waterfall',
     signature: '\'approval/request\'(this: Scoped<ApprovalService>, req: ApprovalRequest, next: () => Promise<ApprovalOutcome>): Promise<ApprovalOutcome>',
@@ -2953,6 +3020,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type AppBuilderStatus = \'idle\' | \'working\' | \'waiting\' | \'failed\' | \'complete\';',
   },
   {
+    name: 'AppBuildRunId',
+    declaration: 'export type AppBuildRunId = Branded<\'AppBuildRunId\'>;',
+  },
+  {
+    name: 'AppBuildRunSnapshot',
+    declaration: 'export interface AppBuildRunSnapshot {\n    readonly id: AppBuildRunId;\n    readonly sessionId: SessionId;\n    readonly specRevision: number;\n    readonly sourcePhase: \'specified\' | \'preview-ready\' | \'production\';\n    readonly startSeq: number;\n    readonly status: AppBuildRunStatus;\n    readonly stage: AppBuildStage;\n    readonly baselineCheckpointId?: AppCheckpointId | undefined;\n    readonly resultCheckpointId?: AppCheckpointId | undefined;\n    readonly changes: readonly AppRuntimeFileChange[];\n    readonly detail?: AppStatusDetail | undefined;\n    readonly startedAt: string;\n    readonly finishedAt?: string | undefined;\n}',
+  },
+  {
+    name: 'AppBuildRunStatus',
+    declaration: 'export type AppBuildRunStatus = \'running\' | \'waiting\' | \'failed\' | \'succeeded\';',
+  },
+  {
+    name: 'AppBuildStage',
+    declaration: 'export type AppBuildStage = \'checkpoint\' | \'harness\' | \'files\' | \'preview\' | \'complete\';',
+  },
+  {
+    name: 'AppCheckpointId',
+    declaration: 'export type AppCheckpointId = Branded<\'AppCheckpointId\'>;',
+  },
+  {
+    name: 'AppCheckpointSnapshot',
+    declaration: 'export interface AppCheckpointSnapshot {\n    readonly id: AppCheckpointId;\n    readonly runId?: AppBuildRunId | undefined;\n    readonly sourceRevision: AppRuntimeRevision;\n    readonly label: string;\n    readonly changes: readonly AppRuntimeFileChange[];\n    readonly createdAt: string;\n}',
+  },
+  {
     name: 'AppCloudCapability',
     declaration: 'export type AppCloudCapability = \'source\' | \'database\' | \'authentication\' | \'storage\' | \'realtime\' | \'deployment\';',
   },
@@ -2989,6 +3080,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AppFieldSpec {\n    readonly key: AppSpecKey;\n    readonly name: string;\n    readonly kind: AppFieldKind;\n    readonly required: boolean;\n    readonly relationEntity?: AppSpecKey | undefined;\n}',
   },
   {
+    name: 'AppIncidentId',
+    declaration: 'export type AppIncidentId = Branded<\'AppIncidentId\'>;',
+  },
+  {
     name: 'AppIncidentSnapshot',
     declaration: 'export interface AppIncidentSnapshot {\n    readonly id: AppIncidentId;\n    readonly environment: AppEnvironmentName;\n    readonly status: \'open\' | \'resolved\';\n    readonly severity: \'degraded\' | \'outage\';\n    readonly affectedBehavior: string;\n    readonly summary: string;\n    readonly releaseId?: AppReleaseId | undefined;\n    readonly createdAt: string;\n    readonly resolvedAt?: string | undefined;\n}',
   },
@@ -3005,12 +3100,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface AppPermissionSpec {\n    readonly role: AppSpecKey;\n    readonly entity: AppSpecKey;\n    readonly actions: readonly (\'create\' | \'read\' | \'update\' | \'delete\')[];\n}',
   },
   {
+    name: 'AppPreviewSnapshot',
+    declaration: 'export interface AppPreviewSnapshot {\n    readonly status: \'stopped\' | \'starting\' | \'ready\' | \'failed\';\n    readonly url?: string | undefined;\n    readonly checkpointId?: AppCheckpointId | undefined;\n    readonly detail?: string | undefined;\n    readonly updatedAt: string;\n}',
+  },
+  {
     name: 'AppProjectChanged',
     declaration: 'export interface AppProjectChanged {\n    readonly operation: AppProjectChangeOperation;\n    readonly project: AppProjectSnapshot;\n}',
   },
   {
     name: 'AppProjectChangeOperation',
-    declaration: 'export type AppProjectChangeOperation = \'created\' | \'spec-accepted\' | \'phase-changed\' | \'status-changed\';',
+    declaration: 'export type AppProjectChangeOperation = \'created\' | \'spec-accepted\' | \'phase-changed\' | \'status-changed\' | \'build-started\' | \'build-changed\' | \'checkpoint-restored\' | \'preview-changed\';',
+  },
+  {
+    name: 'AppProjectId',
+    declaration: 'export type AppProjectId = Branded<\'AppProjectId\'>;',
   },
   {
     name: 'AppProjectOperation',
@@ -3026,7 +3129,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AppProjectSnapshot',
-    declaration: 'export interface AppProjectSnapshot extends AppProjectRef {\n    readonly title: string;\n    readonly phase: AppProjectPhase;\n    readonly status: AppBuilderStatus;\n    readonly statusDetail?: AppStatusDetail | undefined;\n    readonly spec?: AppSpec | undefined;\n    readonly environments: readonly AppEnvironmentSnapshot[];\n    readonly releases: readonly AppReleaseSnapshot[];\n    readonly incidents: readonly AppIncidentSnapshot[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
+    declaration: 'export interface AppProjectSnapshot extends AppProjectRef {\n    readonly title: string;\n    readonly phase: AppProjectPhase;\n    readonly status: AppBuilderStatus;\n    readonly statusDetail?: AppStatusDetail | undefined;\n    readonly spec?: AppSpec | undefined;\n    readonly workspace?: AppWorkspaceBinding | undefined;\n    readonly builds: readonly AppBuildRunSnapshot[];\n    readonly checkpoints: readonly AppCheckpointSnapshot[];\n    readonly currentCheckpointId?: AppCheckpointId | undefined;\n    readonly preview: AppPreviewSnapshot;\n    readonly environments: readonly AppEnvironmentSnapshot[];\n    readonly releases: readonly AppReleaseSnapshot[];\n    readonly incidents: readonly AppIncidentSnapshot[];\n    readonly createdAt: string;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'AppReleaseId',
+    declaration: 'export type AppReleaseId = Branded<\'AppReleaseId\'>;',
   },
   {
     name: 'AppReleaseSnapshot',
@@ -3053,8 +3160,36 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export class ApprovalService extends Service {\n    static Config: z<Config>;\n    constructor(ctx: Context, public config: Config);\n    setPolicy(agent: Agent, policy: ApprovalPolicy): void;\n    async request(req: ApprovalRequest): Promise<ApprovalOutcome>;\n    overrideOf(session: Session): ApprovalPolicy | undefined;\n}',
   },
   {
+    name: 'AppRuntimeCheckpoint',
+    declaration: 'export interface AppRuntimeCheckpoint {\n    readonly revision: AppRuntimeRevision;\n    readonly changes: readonly AppRuntimeFileChange[];\n    readonly createdAt: string;\n}',
+  },
+  {
+    name: 'AppRuntimeClaimId',
+    declaration: 'export type AppRuntimeClaimId = Branded<\'AppRuntimeClaimId\'>;',
+  },
+  {
+    name: 'AppRuntimeFileChange',
+    declaration: 'export interface AppRuntimeFileChange {\n    readonly path: string;\n    readonly operation: \'added\' | \'modified\' | \'deleted\' | \'renamed\';\n    readonly previousPath?: string | undefined;\n}',
+  },
+  {
+    name: 'AppRuntimePreview',
+    declaration: 'export interface AppRuntimePreview {\n    readonly status: \'starting\' | \'ready\' | \'stopped\' | \'failed\';\n    readonly url?: string | undefined;\n    readonly detail?: string | undefined;\n    readonly updatedAt: string;\n}',
+  },
+  {
+    name: 'AppRuntimePreviewChanged',
+    declaration: 'export interface AppRuntimePreviewChanged {\n    readonly claimId: AppRuntimeClaimId;\n    readonly preview: AppRuntimePreview;\n}',
+  },
+  {
+    name: 'AppRuntimeRevision',
+    declaration: 'export type AppRuntimeRevision = Branded<\'AppRuntimeRevision\'>;',
+  },
+  {
     name: 'AppSpec',
     declaration: 'export interface AppSpec extends AcceptAppSpecRequest {\n    readonly schemaVersion: 1;\n    readonly revision: number;\n    readonly preset: AppTechnologyPreset;\n    readonly environments: readonly [\n        \'development\',\n        \'preview\',\n        \'production\'\n    ];\n}',
+  },
+  {
+    name: 'AppSpecKey',
+    declaration: 'export type AppSpecKey = Branded<\'AppSpecKey\'>;',
   },
   {
     name: 'AppStatusDetail',
@@ -3071,6 +3206,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'AppWorkflowStepSpec',
     declaration: 'export interface AppWorkflowStepSpec {\n    readonly key: AppSpecKey;\n    readonly kind: \'data\' | \'notification\' | \'integration\';\n    readonly description: string;\n}',
+  },
+  {
+    name: 'AppWorkspaceBinding',
+    declaration: 'export interface AppWorkspaceBinding {\n    readonly path: string;\n    readonly sessionId: SessionId;\n}',
   },
   {
     name: 'AskUserQuestionAnswer',

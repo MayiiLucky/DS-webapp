@@ -13,19 +13,25 @@ export const en = {
   preview: 'Live preview', durable: 'Durable state', desktop: 'Desktop', mobile: 'Mobile',
   noProjectTitle: 'Create a project to begin', noProjectBody: 'Projects, specifications, environments, releases, and incidents are stored by the Host.',
   noPreviewTitle: 'No preview yet', noPreviewBody: 'Accept an application specification to prepare the generation contract.',
-  previewPending: 'Generation provider not connected', previewPendingBody: 'The specification is durable. Source generation and sandbox preview arrive in the next provider slice.',
+  previewPending: 'Ready to generate', previewPendingBody: 'Choose an empty project folder, then Harness will create files and App Runtime will start the preview.',
   appStructure: 'App structure', specification: 'Specification', pages: 'Pages', entities: 'Data entities', workflows: 'Workflows', integrations: 'Integrations',
   cloudPlan: 'Cloud plan', environments: 'Environments', required: 'Required', optional: 'Optional',
   development: 'Development', previewEnv: 'Preview', production: 'Production',
   unconfigured: 'Not connected', planning: 'Planning', ready: 'Ready', degraded: 'Degraded', failed: 'Failed',
   phaseDraft: 'Draft', phaseSpecified: 'Specified', phaseGenerating: 'Generating', phasePreviewReady: 'Preview ready', phaseProduction: 'Production', phaseArchived: 'Archived',
   statusIdle: 'Idle', statusWorking: 'Working', statusWaiting: 'Needs attention', statusFailed: 'Failed', statusComplete: 'Committed',
-  generate: 'Generate', publish: 'Publish', unavailable: 'Not available in G4.2', revision: 'Revision', updated: 'Updated',
+  generate: 'Generate', generating: 'Generating...', publish: 'Publish', unavailable: 'Not available yet', revision: 'Revision', updated: 'Updated',
+  workspace: 'Project folder', chooseFolder: 'Choose folder', emptyFolderHint: 'V0.1 uses an empty folder and never adopts existing source.',
+  buildProgress: 'Build progress', stageCheckpoint: 'Checkpoint', stageHarness: 'Harness', stageFiles: 'File changes', stagePreview: 'Preview', stageComplete: 'Complete',
+  changedFiles: 'Changed files', checkpoints: 'Checkpoints', restore: 'Restore', restoring: 'Restoring...', current: 'Current',
+  restartPreview: 'Restart preview', restarting: 'Restarting...', previewStarting: 'Starting preview...', noChanges: 'No file changes recorded.', noCheckpoints: 'No checkpoints yet.',
   selectProject: 'Select project', refresh: 'Refresh projects', projectCreated: 'Project created', operationFailed: 'The operation failed. Try again.',
 } satisfies Record<string, string>
 
+/** Stable translation key shared by the English and Chinese workbench dictionaries. */
 export type AppBuilderKey = keyof typeof en
 
+/** Complete Simplified Chinese App Builder workbench dictionary. */
 export const zh = {
   product: 'APP 构建器', projects: '项目', newProject: '新建项目', projectName: '项目名称',
   create: '创建', creating: '创建中...', cancel: '取消', emptyProjects: '还没有项目',
@@ -40,13 +46,17 @@ export const zh = {
   preview: '实时预览', durable: '持久状态', desktop: '桌面端', mobile: '移动端',
   noProjectTitle: '先创建一个项目', noProjectBody: '项目、规格、环境、发布与故障记录均由 Host 持久化保存。',
   noPreviewTitle: '还没有预览', noPreviewBody: '确认应用规格后即可准备代码生成契约。',
-  previewPending: '尚未连接生成 Provider', previewPendingBody: '应用规格已经持久化；源码生成与沙箱预览将在下一个 Provider 切片接入。',
+  previewPending: '可以开始生成', previewPendingBody: '选择一个空项目文件夹，Harness 将创建文件，App Runtime 随后启动预览。',
   appStructure: '应用结构', specification: '应用规格', pages: '页面', entities: '数据实体', workflows: '工作流', integrations: '集成',
   cloudPlan: '云资源计划', environments: '环境', required: '必需', optional: '可选',
   development: '开发', previewEnv: '预览', production: '生产',
   unconfigured: '未连接', planning: '规划中', ready: '就绪', degraded: '降级', failed: '失败',
   phaseDraft: '草稿', phaseSpecified: '已定义', phaseGenerating: '生成中', phasePreviewReady: '预览就绪', phaseProduction: '已上线', phaseArchived: '已归档',
   statusIdle: '空闲', statusWorking: '处理中', statusWaiting: '需要处理', statusFailed: '失败', statusComplete: '已提交',
-  generate: '生成', publish: '发布', unavailable: 'G4.2 暂不可用', revision: '版本', updated: '更新于',
+  generate: '生成', generating: '生成中...', publish: '发布', unavailable: '暂不可用', revision: '版本', updated: '更新于',
+  workspace: '项目文件夹', chooseFolder: '选择文件夹', emptyFolderHint: 'V0.1 只使用空文件夹，不会接管已有源码。',
+  buildProgress: '构建进度', stageCheckpoint: '检查点', stageHarness: 'Harness 执行', stageFiles: '文件变更', stagePreview: '预览', stageComplete: '完成',
+  changedFiles: '变更文件', checkpoints: '检查点', restore: '恢复', restoring: '恢复中...', current: '当前',
+  restartPreview: '重启预览', restarting: '重启中...', previewStarting: '正在启动预览...', noChanges: '还没有文件变更。', noCheckpoints: '还没有检查点。',
   selectProject: '选择项目', refresh: '刷新项目', projectCreated: '项目已创建', operationFailed: '操作失败，请重试。',
 } satisfies Record<AppBuilderKey, string>

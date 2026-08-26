@@ -23,6 +23,9 @@
       "path": "../../app-builder/app-project"
     },
     {
+      "path": "../../app-builder/app-runtime"
+    },
+    {
       "path": "../../core/session"
     },
     {
