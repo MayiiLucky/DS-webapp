@@ -20,6 +20,9 @@
       "path": "../../core/agent"
     },
     {
+      "path": "../../app-builder/app-project"
+    },
+    {
       "path": "../../core/session"
     },
     {

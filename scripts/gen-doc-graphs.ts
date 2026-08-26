@@ -98,6 +98,14 @@ const GROUP_ORDER = [
 
 const SERVICE_ROLES: ServiceRole[] = [
   {
+    key: 'appProjects',
+    pkg: 'app-project',
+    title: 'Durable App Builder project registry',
+    mode: 'core',
+    consumers: ['ui-app-builder'],
+    note: 'Owns accepted AppSpec revisions, lifecycle and status mutations, environments, releases, and incidents; browser and future desktop consumers use its generated Remote namespace.',
+  },
+  {
     key: 'attachments',
     pkg: 'attachment',
     title: 'Durable binary attachment storage',

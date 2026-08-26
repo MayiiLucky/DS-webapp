@@ -3,6 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import Storage from '@deepseek-ai/dsh-storage'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
 import InvariantRegistry from '@deepseek-ai/dsh-invariants'
+import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import * as AppProjectInvariant from '../src/invariant.ts'
 import AppProjectRegistry, {
@@ -88,6 +89,17 @@ function spec(overrides: Partial<AcceptAppSpecRequest> = {}): AcceptAppSpecReque
     ...overrides,
   }
 }
+
+describe('App Project Remote contract', () => {
+  it('publishes the complete registry method roster under one namespace', async () => {
+    const { ctx, projects } = await harness()
+    expect(projects.typertRemote.namespace).toBe('appProjects')
+    expect(remoteMethods(projects).map(marker => marker.method)).toEqual([
+      'create', 'get', 'list', 'acceptSpec', 'transition', 'setStatus',
+    ])
+    await ctx.fiber.dispose()
+  })
+})
 
 function versionedSpec(overrides: Partial<AcceptAppSpecRequest> = {}) {
   return {

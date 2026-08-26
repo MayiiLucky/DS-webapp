@@ -18,6 +18,12 @@ App Builder 项目子系统是生成、预览、部署、诊断和桌面展示�
 
 每个项目变更都是一次串行的存储领域更新。revision 比较在该更新内部执行，项目事件在持久化完成后发出，过期调用方不能覆盖较新的变更。读取返回分离快照。`app-project/changed` 是提交后通知而不是事务参与者，因此观察方失败不能把持久成功转换成报告的写入失败。
 
+## Remote 与工作台 projection
+
+Registry 的六个方法生成为 `appProjects` Typert Remote namespace。[`api-remotes`](../../packages/api/remotes/README.zh.md) 显式挂载该 contribution 并转发 `app-project/changed`；Host proxy 在订阅前导入事件属主的公开 `./types` 边界。因此浏览器调用的是 Host 插件使用的同一套 revision 校验服务，并接收提交后快照，而不是维护第二套项目模型。
+
+[`dsh-client-ui-app-builder`](../../packages/client/ui-app-builder/README.zh.md) 在初始列表与提交事件流之上持有私有 observable projection。可选的 [`dsh-app-builder`](../../packages/bundle/app-builder/README.zh.md) overlay 增加 Host 服务，并只替换 Web layout 的中央 occupant。普通 Web profile 仍是对话表层。G4.2 能创建项目并确认最小完整 AppSpec；生成、预览、provider 规划、部署与 incident 变更在其属主插件存在之前保持禁用。
+
 ## 云端、发布与故障
 
 云资源需求声明能力与所属环境，而不声明厂商。后续提供方包会把这些需求解析为用户自有的 GitHub、Supabase 与 Vercel 资源，并负责规划、审批、应用和观测状态对账。

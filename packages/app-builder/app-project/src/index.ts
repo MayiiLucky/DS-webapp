@@ -8,63 +8,30 @@
 import { randomUUID } from 'node:crypto'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
+import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { ZodError } from 'zod'
 import { appProjectDomainSpec, appProjectRecordSchema, appSpecSchema } from './schema.ts'
 import type { AppProjectRecord } from './schema.ts'
 import type {
   AcceptAppSpecRequest,
   AppBuilderStatus,
-  AppIncidentId as AppIncidentIdBrand,
+  AppIncidentId,
   AppProjectChangeOperation,
-  AppProjectId as AppProjectIdBrand,
+  AppProjectId,
   AppProjectOperation,
   AppProjectPhase,
   AppProjectRef,
   AppProjectSnapshot,
-  AppReleaseId as AppReleaseIdBrand,
+  AppReleaseId,
   AppSpec,
-  AppSpecKey as AppSpecKeyBrand,
+  AppSpecKey,
   AppStatusDetail,
   CreateAppProjectRequest,
 } from './types.ts'
 
 export { appProjectDomainSpec, appProjectRecordSchema, appSpecSchema } from './schema.ts'
 export type { AppProjectRecord } from './schema.ts'
-export type {
-  AcceptAppSpecRequest,
-  AppAcceptanceScenario,
-  AppBuilderStatus,
-  AppCloudCapability,
-  AppCloudResourceRequirement,
-  AppEnvironmentName,
-  AppEnvironmentSnapshot,
-  AppEnvironmentStatus,
-  AppEntitySpec,
-  AppFamily,
-  AppFieldKind,
-  AppFieldSpec,
-  AppIncidentSnapshot,
-  AppIntegrationSpec,
-  AppPageSpec,
-  AppPermissionSpec,
-  AppProjectChanged,
-  AppProjectChangeOperation,
-  AppProjectOperation,
-  AppProjectPhase,
-  AppProjectRef,
-  AppProjectSnapshot,
-  AppReleaseSnapshot,
-  AppRoleSpec,
-  AppSpec,
-  AppStatusDetail,
-  AppTechnologyPreset,
-  AppWorkflowSpec,
-  AppWorkflowStepSpec,
-  CreateAppProjectRequest,
-} from './types.ts'
-
-/** Identifies one App Builder project. */
-export type AppProjectId = AppProjectIdBrand
+export type * from './types.ts'
 
 /**
  * Brand a raw string as an {@link AppProjectId}; durable parsing validates records separately.
@@ -75,9 +42,6 @@ export function AppProjectId(id: string): AppProjectId {
   return id as AppProjectId
 }
 
-/** Identifies one App Builder release. */
-export type AppReleaseId = AppReleaseIdBrand
-
 /**
  * Brand a raw string as an {@link AppReleaseId}.
  * @param id - Raw release identity.
@@ -87,9 +51,6 @@ export function AppReleaseId(id: string): AppReleaseId {
   return id as AppReleaseId
 }
 
-/** Identifies one App Builder incident. */
-export type AppIncidentId = AppIncidentIdBrand
-
 /**
  * Brand a raw string as an {@link AppIncidentId}.
  * @param id - Raw incident identity.
@@ -98,9 +59,6 @@ export type AppIncidentId = AppIncidentIdBrand
 export function AppIncidentId(id: string): AppIncidentId {
   return id as AppIncidentId
 }
-
-/** Identifies an item within one accepted AppSpec. */
-export type AppSpecKey = AppSpecKeyBrand
 
 /**
  * Brand a raw string as an {@link AppSpecKey}; AppSpec acceptance validates key syntax.
@@ -170,7 +128,7 @@ const OPERATION_PHASES: Readonly<Record<AppProjectOperation, {
  * only then emits `app-project/changed`. Listener failures cannot reverse a
  * committed write.
  */
-export class AppProjectRegistry extends Service {
+export class AppProjectRegistry extends TypertRemoteService {
   static inject = ['storageDomain']
 
   private table?: KvTable<AppProjectId, AppProjectRecord>
@@ -192,6 +150,7 @@ export class AppProjectRegistry extends Service {
    * @returns the committed detached snapshot.
    * @throws {@link AppProjectError} with `APP_PROJECT_INVALID_SPEC` for invalid input.
    */
+  @Remote
   async create(request: CreateAppProjectRequest): Promise<AppProjectSnapshot> {
     const id = AppProjectId(`app-${randomUUID()}`)
     const now = new Date().toISOString()
@@ -220,6 +179,7 @@ export class AppProjectRegistry extends Service {
    * @param id - Project identity.
    * @returns a detached snapshot, or `undefined` when unknown.
    */
+  @Remote
   get(id: AppProjectId): AppProjectSnapshot | undefined {
     const record = this.requireTable().get(id)
     return record === undefined ? undefined : this.snapshot(id, record)
@@ -229,6 +189,7 @@ export class AppProjectRegistry extends Service {
    * List detached projects by creation instant, then id.
    * @returns a fresh ordered array.
    */
+  @Remote
   list(): AppProjectSnapshot[] {
     return [...this.requireTable().entries()]
       .sort(([leftId, left], [rightId, right]) => (
@@ -248,6 +209,7 @@ export class AppProjectRegistry extends Service {
    * @returns the committed detached snapshot.
    * @throws {@link AppProjectError} for unknown/stale projects, invalid input, or a disallowed phase.
    */
+  @Remote
   async acceptSpec(ref: AppProjectRef, request: AcceptAppSpecRequest): Promise<AppProjectSnapshot> {
     let committed: AppProjectRecord
     try {
@@ -288,6 +250,7 @@ export class AppProjectRegistry extends Service {
    * @returns the committed detached snapshot.
    * @throws {@link AppProjectError} for unknown/stale projects or a disallowed phase.
    */
+  @Remote
   async transition(ref: AppProjectRef, operation: AppProjectOperation): Promise<AppProjectSnapshot> {
     let committed: AppProjectRecord
     try {
@@ -322,6 +285,7 @@ export class AppProjectRegistry extends Service {
    * @returns the committed detached snapshot.
    * @throws {@link AppProjectError} for unknown/stale projects or invalid status/detail combinations.
    */
+  @Remote
   async setStatus(
     ref: AppProjectRef,
     status: AppBuilderStatus,

@@ -9,6 +9,9 @@
   ],
   "references": [
     {
+      "path": "../../app-builder/app-project"
+    },
+    {
       "path": "../../goal/goal"
     },
     {

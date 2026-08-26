@@ -16,6 +16,8 @@ The [subsystem reference](../../../docs/subsystems/app-builder.md) owns the data
 
 Every mutation requires the exact current `{ id, revision }`. The storage domain evaluates revision checks at the serialized write-chain slot; stale callers reject with `APP_PROJECT_STALE_REVISION` and cannot overwrite an intervening commit. The service emits `app-project/changed` only after persistence succeeds, and observer failures do not reverse the committed record.
 
+The same six operations are generated under the `appProjects` Typert Remote namespace. Remote signatures reference only the public [`./types`](src/types.ts) boundary; [`api-remotes`](../../api/remotes/README.md) selects the generated contribution and forwards the post-commit event to Client projections.
+
 ## Validation and failures
 
 Durable Zod schemas reject unknown fields, empty user-facing text, malformed keys, duplicate keys or page paths, relation targets that do not exist, page and permission role references that do not exist, permission entity references that do not exist, empty workflows or acceptance scenarios, inconsistent incident resolution, and non-canonical environment order.
@@ -42,4 +44,4 @@ Independent of model requests: project storage and status mutations never alter 
 
 - Provider packages do not yet bind GitHub, Supabase, or Vercel resources; cloud requirements remain provider-neutral records.
 - Release, incident, and environment observation types are durable fields, but their mutation methods wait for the deployment and diagnostics consumers that can define commit and authorization rules.
-- The service has no Host Remote or Client projection; the desktop workbench cannot consume it until that separate transport and UI package exists.
+- The service does not generate source, provision cloud resources, or deploy releases; those operations require separate provider plugins that commit lifecycle and status through this registry.

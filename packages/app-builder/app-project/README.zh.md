@@ -16,6 +16,8 @@
 
 每次变更都需要精确的当前 `{ id, revision }`。存储领域在串行写入链的对应位置检查 revision；过期调用方以 `APP_PROJECT_STALE_REVISION` 被拒绝，不能覆盖期间发生的提交。服务只在持久化成功后发出 `app-project/changed`，观察方失败不会撤销已提交记录。
 
+同样的六个操作会生成在 `appProjects` Typert Remote namespace 下。Remote 签名只引用公开的 [`./types`](src/types.ts) 边界；[`api-remotes`](../../api/remotes/README.zh.md) 选择生成的 contribution，并把提交后事件转发给 Client projection。
+
 ## 校验与失败
 
 持久 Zod schema 会拒绝未知字段、空的用户可见文本、不合法 key、重复 key 或页面路径、不存在的关联目标、不存在的页面与权限角色引用、不存在的权限实体引用、空工作流或验收场景、不一致的故障解决状态，以及非规范环境顺序。
@@ -42,4 +44,4 @@
 
 - 提供方包尚未绑定 GitHub、Supabase 或 Vercel 资源；云端需求仍是与提供方无关的记录。
 - 发布、故障和环境观测类型已经是持久字段，但其变更方法要等待部署与诊断消费方确定提交和授权规则。
-- 服务没有 Host Remote 或 Client 投影；桌面工作台需要独立的传输与 UI 包之后才能消费它。
+- 服务不生成源码、不配置云资源，也不部署 release；这些操作需要独立 provider 插件，并通过该 registry 提交 lifecycle 与 status。

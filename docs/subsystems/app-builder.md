@@ -18,6 +18,12 @@ The status interface is `idle | working | waiting | failed | complete`. Waiting 
 
 Every project mutation is one serialized storage-domain update. Revision comparison happens inside that update, persistence completes before the project event is emitted, and stale callers cannot overwrite a later mutation. Reads return detached snapshots. The `app-project/changed` event is a post-commit notification rather than a transaction participant, so a failing observer cannot turn a durable success into a reported write failure.
 
+## Remote and workbench projection
+
+The registry's six methods are generated as the `appProjects` Typert Remote namespace. [`api-remotes`](../../packages/api/remotes/README.md) mounts that contribution explicitly and forwards `app-project/changed`; the Host proxy imports the event owner's public `./types` boundary before subscribing. The browser therefore calls the same revision-checked service used by Host plugins and receives post-commit snapshots rather than maintaining a second project model.
+
+[`dsh-client-ui-app-builder`](../../packages/client/ui-app-builder/README.md) owns a private observable projection over the initial list and commit stream. Its optional [`dsh-app-builder`](../../packages/bundle/app-builder/README.md) overlay adds the Host service and replaces only the Web layout's center occupant. The ordinary Web profile remains a conversation surface. G4.2 creates projects and accepts the minimum complete AppSpec; generation, preview, provider planning, deployment, and incident mutation stay disabled until their owning plugins exist.
+
 ## Cloud, releases, and incidents
 
 Cloud resource requirements name capabilities and owning environments, not vendors. Provider packages later resolve them to user-owned GitHub, Supabase, and Vercel resources and own plan, approval, apply, and observed-state reconciliation.

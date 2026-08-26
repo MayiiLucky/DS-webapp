@@ -18,6 +18,9 @@
       "path": "../gateway/tsconfig.client.json"
     },
     {
+      "path": "../../app-builder/app-project"
+    },
+    {
       "path": "../../client/connection/tsconfig.client.json"
     },
     {
