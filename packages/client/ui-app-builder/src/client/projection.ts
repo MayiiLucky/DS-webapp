@@ -99,10 +99,14 @@ export class AppProjectProjection {
    * Start Harness generation through the Workspace-bound Session.
    * @param project - current authoritative project snapshot.
    * @param sessionId - live Session bound to the selected Workspace.
+   * @param instruction - optional owner-authored change request for this run.
    * @returns the committed running build snapshot.
    */
-  async startBuild(project: AppProjectSnapshot, sessionId: SessionId): Promise<AppProjectSnapshot> {
-    const result = await this.remote.startBuild(sessionId, { id: project.id, revision: project.revision })
+  async startBuild(project: AppProjectSnapshot, sessionId: SessionId, instruction?: string): Promise<AppProjectSnapshot> {
+    const ref = { id: project.id, revision: project.revision }
+    const result = instruction === undefined
+      ? await this.remote.startBuild(sessionId, ref)
+      : await this.remote.startBuild(sessionId, ref, instruction)
     if (!result.ok) throw new Error(result.error.message)
     this.adopt(result.value)
     return result.value

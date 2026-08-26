@@ -12,7 +12,7 @@ Status: implemented
 
 `ctx.appRuntime` 是生成式应用工作区能力。`dsh-app-runtime-local` 只占用空目录或同一项目已标记的目录，创建私有 Git 检查点，精确恢复已记录 commit，并管理一个 localhost 预览进程。`AppProjectRegistry` 仍是持久编排方：记录 Workspace 与 Session、构建区间、baseline 与结果检查点 id、有序文件变更，以及预览状态。
 
-`startBuild` 在外部工作开始前预留项目、捕获 baseline，并把完整已接受 AppSpec 作为 Build Brief 追加给精确的实时 Agent。运行观察自己的 `turn/end` sequence，而不是 Agent idle。完成的 turn 会变成结果检查点，然后启动就绪预览。失败、阻塞、截断或取消的 turn 会恢复精确的 baseline 文件和之前的项目阶段。无法捕获生成文件时也会恢复 baseline；预览失败则保留结果检查点，因此无需另一轮模型调用即可重试预览。编排方会在持久就绪提交后重新读取 Runtime 预览，因此立即退出的进程不能留下假就绪项目。
+`startBuild` 在外部工作开始前预留项目、捕获 baseline，并把完整已接受 AppSpec 作为 Build Brief 追加给精确的实时 Agent。可选的所有者修改请求会被规范化、保存在持久构建运行中，并与保留请求范围之外既有行为的指令一起追加。运行观察自己的 `turn/end` sequence，而不是 Agent idle。完成的 turn 会变成结果检查点，然后启动就绪预览。失败、阻塞、截断或取消的 turn 会恢复精确的 baseline 文件和之前的项目阶段。无法捕获生成文件时也会恢复 baseline；预览失败则保留结果检查点，因此无需另一轮模型调用即可重试预览。编排方会在持久就绪提交后重新读取 Runtime 预览，因此立即退出的进程不能留下假就绪项目。
 
 检查点恢复只接受项目已经记录的 revision。本地 Provider 在执行 `reset --hard` 与 `clean -fdx` 前验证项目标记和仓库根；清理不能指向未占用目录或父仓库。预览通过受管 subprocess 能力启动，在 HTTP 就绪后返回，并在替换、恢复、停止或 Provider 卸载时等待完整进程树静止。
 
@@ -29,10 +29,11 @@ Status: implemented
 ## 后果
 
 - 工作台提供真实的 Build Brief → Harness → 文件 → 预览 → 恢复闭环，同时持久状态仍由 Host 持有。
+- 每次迭代都有一项持久的所有者请求，可以展示进度、审计和重试，无需从 UI 状态重新拼接。
 - 本地恢复可能删除已占用项目根目录内的全部未跟踪和被忽略文件；标记与根目录检查是必要前置条件。
 - 预览失败后，生成源码仍以可恢复的结果检查点保存。
 - V0.1 在空本地目录中支持固定 Next.js preset。已有源码导入、远程 sandbox 执行、云资源 apply 与部署仍属于独立决策。
 
 ## 校验
 
-生成闭环测试固定精确 Harness turn 区间、Build Brief 要求、结果检查点、就绪预览与 baseline 恢复。本地 Provider 测试执行真实 Git 检查点与恢复操作，并运行真实 localhost 开发进程，覆盖 Windows 包管理器 shim 处理与完整进程关闭。Client 测试固定目录选择、Remote 调用、实时预览状态、文件变更与检查点操作。
+生成闭环测试固定精确 Harness turn 区间、持久所有者请求、Build Brief 保留要求、结果检查点、就绪预览与 baseline 恢复。本地 Provider 测试执行真实 Git 检查点与恢复操作，并运行真实 localhost 开发进程，覆盖 Windows 包管理器 shim 处理与完整进程关闭。Client 测试固定目录选择、Remote 调用、实时预览状态、文件变更与检查点操作。

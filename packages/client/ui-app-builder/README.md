@@ -6,7 +6,9 @@ The browser workbench for durable App Builder projects. The optional [`dsh-app-b
 
 The plugin mounts the generated `appProjects` Remote namespace through [`api-remotes`](../../api/remotes/README.md), performs one initial list read, and subscribes to the forwarded `app-project/changed` commit event. Its private `AppProjectProjection` keeps source and snapshot identity stable between changes, rejects stale event revisions, and merges an initial-list race rather than replacing a newer event. The component receives that projection through the slot inject `hooks` compartment; project selection and form drafts remain component-local.
 
-The workbench creates durable projects and accepts a complete minimum AppSpec: application family, business purpose, first route, one acceptance scenario, and explicit source/database/authentication/deployment requirements. The Host assigns the fixed `nextjs-supabase-vercel-v1` preset and environment set. Generate uses `ctx.workspaces` to select and register an empty folder, connects its dedicated Session, and calls the project Remote. The center pane switches from specification readiness to the managed preview iframe. The right pane shows the durable build stage, real file changes, and recorded checkpoints; restore is disabled during an active build and accepts only those checkpoint ids.
+The workbench starts with one owner-authored description of the people and outcome, not a required technical form. Workflow examples populate that editable description rather than constraining the application category. The first action creates the durable project, asks for an empty folder, accepts the minimum AppSpec, and starts Harness generation as one user flow. Route, acceptance, preset, and workspace controls remain available under progressively disclosed build settings.
+
+After the first version, the same composer accepts plain-language refinements. Each request is passed to the project Remote and saved on its build run, while the current checkpoint stays recoverable. The center pane moves from an intent-responsive concept preview to build progress and then the managed preview iframe. The right pane presents owner-facing next steps and version history first; build stages, real file changes, environment state, and structure remain available without becoming prerequisites.
 
 Failures are split by audience. Input and transport failures use concise retry copy. Durable `statusDetail` and preview failures show the project owner's correction-oriented message, while stack traces, credentials, and raw provider payloads remain outside the UI. This package does not copy project business data into a UI store or a second Session log.
 
@@ -20,7 +22,7 @@ None; no model request is assembled or sent by this package.
 
 ## Known Limitations and Deferred Work
 
-- **One minimum-spec form.** Roles, entities, permissions, workflows, and integrations are visible from accepted records but do not yet have visual editors.
+- **No advanced structured editors.** Roles, entities, permissions, workflows, and integrations are visible from accepted records but do not yet have visual editors.
 - **No cloud account connection or deployment.** Provider credentials, plans, approvals, migration execution, release health, and incident mutations remain outside this package.
 - **Local preview isolation is iframe-level.** Remote sandbox and WebContainer Providers remain deferred; V0.1 runs the generated development server on localhost.
-- **The mobile breakpoint uses horizontal workbench paging.** Native desktop window chrome and a dedicated compact navigation control arrive with the Electron shell.
+- **Compact layouts stack the workbench regions.** Native desktop window chrome and a dedicated compact navigation control arrive with the Electron shell.

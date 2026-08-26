@@ -11,7 +11,7 @@
 - `create({ title })` 校验非空标题，生成不透明项目 id，以 `draft`/`idle` 写入 revision 1，并按权限顺序创建 `development`、`preview` 和 `production` 环境记录。
 - `get(id)` 与 `list()` 返回分离的快照。`list()` 先按创建时间排序，同一时间再按 id 排序；调用方不能通过返回对象修改持久状态。
 - `acceptSpec(ref, request)` 校验完整规格及其所有内部引用，分配 schema version 1、`nextjs-supabase-vercel-v1` 预设、固定环境列表和下一 AppSpec revision，然后提交 `specified`/`complete`。
-- `startBuild(agent, ref)` 预留一个精确的实时 Harness turn，通过 [`ctx.appRuntime`](../app-runtime/README.zh.md) 捕获 baseline，将已确认 AppSpec 作为 Build Brief 追加，并在 `turn/end` 后记录生成文件变更，再从结果检查点启动预览。
+- `startBuild(agent, ref, instruction?)` 预留一个精确的实时 Harness turn，通过 [`ctx.appRuntime`](../app-runtime/README.zh.md) 捕获 baseline，将已确认 AppSpec 与可选的所有者修改要求作为 Build Brief 追加，并在 `turn/end` 后记录生成文件变更，再从结果检查点启动预览。规范化后的修改要求会保存在持久构建运行中。
 - `restoreCheckpoint(ref, checkpointId)` 只接受本项目记录的 revision，精确恢复工作区文件并重启预览。`restartPreview(ref)` 无需另一轮模型调用即可提供当前检查点。
 - `transition(ref, operation)` 只接受服务拥有的阶段图。生成可从 `specified`、`preview-ready` 或 `production` 开始；预览就绪必须紧随生成；生产必须紧随预览就绪；正在生成的项目不能归档。
 - `setStatus(ref, status, detail?)` 负责与展示无关的 `idle | working | waiting | failed | complete` 值。`waiting` 与 `failed` 必须带稳定代码和消息；其他状态拒绝详情，已归档项目保持 idle。
@@ -32,11 +32,11 @@
 
 #### 模型看到的内容
 
-`startBuild` 向选定项目 Session 追加一条用户消息。消息标识已确认 AppSpec revision，要求在当前工作区真实实现并校验文件，禁止启动持久开发服务器，保留认证与 secret 保护，并包含完整已接受 AppSpec JSON。Session 通过普通事件日志记录该消息与全部 Harness 输出。
+`startBuild` 向选定项目 Session 追加一条用户消息。消息标识已确认 AppSpec revision，包含可选的所有者修改要求和保留无关既有行为的规则，要求在当前工作区真实实现并校验文件，禁止启动持久开发服务器，保留认证与 secret 保护，并包含完整已接受 AppSpec JSON。Session 通过普通事件日志记录该消息与全部 Harness 输出。
 
 #### Token 影响
 
-一次构建会加入固定 Build Brief 指令和完整序列化 AppSpec；token 增长与已接受规格大小呈线性关系。
+一次构建会加入固定 Build Brief 指令、可选的所有者请求和完整序列化 AppSpec；token 增长与已接受规格和请求长度呈线性关系。
 
 #### KV Cache 影响
 

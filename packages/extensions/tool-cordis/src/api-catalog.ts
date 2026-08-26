@@ -427,9 +427,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['{@link AppProjectError} for unknown/stale projects, invalid input, or a disallowed phase.'],
       },
       {
-        signature: '@Remote async startBuild(agent: Agent, ref: AppProjectRef): Promise<AppProjectSnapshot>',
+        signature: '@Remote async startBuild(agent: Agent, ref: AppProjectRef, instruction?: string): Promise<AppProjectSnapshot>',
         description: 'Capture a pre-run checkpoint, send the accepted AppSpec to one exact live Harness Agent, and persist the run interval before the Agent can append.',
-        parameters: [{ name: 'agent', description: 'dedicated live Agent resolved from the wire session id.' }, { name: 'ref', description: 'exact current project revision.' }],
+        parameters: [{ name: 'agent', description: 'dedicated live Agent resolved from the wire session id.' }, { name: 'ref', description: 'exact current project revision.' }, { name: 'instruction', description: 'optional owner-authored change request for an existing application.' }],
         returns: 'the latest committed project after the Build Brief is admitted.',
       },
       {
@@ -3025,7 +3025,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AppBuildRunSnapshot',
-    declaration: 'export interface AppBuildRunSnapshot {\n    readonly id: AppBuildRunId;\n    readonly sessionId: SessionId;\n    readonly specRevision: number;\n    readonly sourcePhase: \'specified\' | \'preview-ready\' | \'production\';\n    readonly startSeq: number;\n    readonly status: AppBuildRunStatus;\n    readonly stage: AppBuildStage;\n    readonly baselineCheckpointId?: AppCheckpointId | undefined;\n    readonly resultCheckpointId?: AppCheckpointId | undefined;\n    readonly changes: readonly AppRuntimeFileChange[];\n    readonly detail?: AppStatusDetail | undefined;\n    readonly startedAt: string;\n    readonly finishedAt?: string | undefined;\n}',
+    declaration: 'export interface AppBuildRunSnapshot {\n    readonly id: AppBuildRunId;\n    readonly sessionId: SessionId;\n    readonly specRevision: number;\n    readonly instruction?: string | undefined;\n    readonly sourcePhase: \'specified\' | \'preview-ready\' | \'production\';\n    readonly startSeq: number;\n    readonly status: AppBuildRunStatus;\n    readonly stage: AppBuildStage;\n    readonly baselineCheckpointId?: AppCheckpointId | undefined;\n    readonly resultCheckpointId?: AppCheckpointId | undefined;\n    readonly changes: readonly AppRuntimeFileChange[];\n    readonly detail?: AppStatusDetail | undefined;\n    readonly startedAt: string;\n    readonly finishedAt?: string | undefined;\n}',
   },
   {
     name: 'AppBuildRunStatus',

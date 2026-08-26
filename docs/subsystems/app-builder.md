@@ -92,9 +92,10 @@ Persistent project registry backed by `ctx.storageDomain`. Reads return detached
  * Harness Agent, and persist the run interval before the Agent can append.
  * @param agent - dedicated live Agent resolved from the wire session id.
  * @param ref - exact current project revision.
+ * @param instruction - optional owner-authored change request for an existing application.
  * @returns the latest committed project after the Build Brief is admitted.
  */
-@Remote async startBuild(agent: Agent, ref: AppProjectRef): Promise<AppProjectSnapshot>
+@Remote async startBuild(agent: Agent, ref: AppProjectRef, instruction?: string): Promise<AppProjectSnapshot>
 
 /**
  * Restore one recorded checkpoint, then restart preview from those exact files.

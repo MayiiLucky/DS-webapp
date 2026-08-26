@@ -11,7 +11,7 @@ The [subsystem reference](../../../docs/subsystems/app-builder.md) owns the data
 - `create({ title })` validates a non-empty title, generates an opaque project id, writes revision 1 as `draft`/`idle`, and creates `development`, `preview`, and `production` environment records in privilege order.
 - `get(id)` and `list()` return detached snapshots. `list()` orders equal-time records by id after creation time; callers cannot mutate durable state through a returned object.
 - `acceptSpec(ref, request)` validates the complete specification and all internal references, assigns schema version 1, the `nextjs-supabase-vercel-v1` preset, the fixed environment list, and the next AppSpec revision, then commits `specified`/`complete`.
-- `startBuild(agent, ref)` reserves one exact live Harness turn, captures a baseline through [`ctx.appRuntime`](../app-runtime/README.md), appends the approved AppSpec as a Build Brief, records generated file changes after `turn/end`, and starts preview from the result checkpoint.
+- `startBuild(agent, ref, instruction?)` reserves one exact live Harness turn, captures a baseline through [`ctx.appRuntime`](../app-runtime/README.md), appends the approved AppSpec and optional owner-authored change as a Build Brief, records generated file changes after `turn/end`, and starts preview from the result checkpoint. The normalized instruction is stored on the durable build run.
 - `restoreCheckpoint(ref, checkpointId)` accepts only a revision recorded by this project, restores its exact workspace files, and restarts preview. `restartPreview(ref)` serves the current checkpoint without another model turn.
 - `transition(ref, operation)` accepts only the service-owned phase graph. Generation starts from `specified`, `preview-ready`, or `production`; preview readiness follows generation; production follows preview readiness; active generation cannot be archived.
 - `setStatus(ref, status, detail?)` owns the presentation-independent `idle | working | waiting | failed | complete` value. `waiting` and `failed` require a stable code and message; other states reject detail, and archived projects remain idle.
@@ -32,11 +32,11 @@ Expected failures use `AppProjectError`, including not-found, stale-revision, in
 
 #### What the model sees
 
-`startBuild` appends one user message to the selected project Session. It identifies the approved AppSpec revision, requires real file implementation and validation in the current workspace, prohibits starting a persistent development server, preserves authentication and secret protections, and includes the complete accepted AppSpec JSON. The Session records the message and all Harness output through its ordinary event log.
+`startBuild` appends one user message to the selected project Session. It identifies the approved AppSpec revision, includes the optional owner-authored change and a preservation rule for unrelated working behavior, requires real file implementation and validation in the current workspace, prohibits starting a persistent development server, preserves authentication and secret protections, and includes the complete accepted AppSpec JSON. The Session records the message and all Harness output through its ordinary event log.
 
 #### Token effect
 
-One build adds the fixed Build Brief instructions plus the complete serialized AppSpec. Token growth is linear in the accepted specification.
+One build adds the fixed Build Brief instructions, optional owner request, and complete serialized AppSpec. Token growth is linear in the accepted specification and request length.
 
 #### KV Cache effect
 

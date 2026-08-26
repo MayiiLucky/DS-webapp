@@ -35,10 +35,10 @@ export function apply(ctx: ClientContext): void {
     acceptSpec: (project: AppProjectSnapshot, request: AcceptAppSpecRequest): Promise<AppProjectSnapshot> =>
       projection.acceptSpec(project, request),
     pickWorkspace: (): Promise<string | null> => ctx.workspaces.pickDirectory(),
-    startBuild: async (project: AppProjectSnapshot, path: string): Promise<AppProjectSnapshot> => {
+    startBuild: async (project: AppProjectSnapshot, path: string, instruction?: string): Promise<AppProjectSnapshot> => {
       const workspace = await ctx.workspaces.create({ path })
       const sessionId = await ctx.workspaces.connectWorkspace(workspace.workspaceId)
-      return projection.startBuild(project, sessionId)
+      return projection.startBuild(project, sessionId, instruction)
     },
     restoreCheckpoint: (project: AppProjectSnapshot, checkpointId: AppCheckpointId): Promise<AppProjectSnapshot> =>
       projection.restoreCheckpoint(project, checkpointId),

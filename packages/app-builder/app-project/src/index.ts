@@ -295,13 +295,15 @@ export class AppProjectRegistry extends TypertRemoteService {
    * Harness Agent, and persist the run interval before the Agent can append.
    * @param agent - dedicated live Agent resolved from the wire session id.
    * @param ref - exact current project revision.
+   * @param instruction - optional owner-authored change request for an existing application.
    * @returns the latest committed project after the Build Brief is admitted.
    */
   @Remote
-  async startBuild(agent: Agent, ref: AppProjectRef): Promise<AppProjectSnapshot> {
+  async startBuild(agent: Agent, ref: AppProjectRef, instruction?: string): Promise<AppProjectSnapshot> {
     const release = this.reserveOperation(ref.id)
     let runId: AppBuildRunId | undefined
     try {
+      const requestedChange = instruction?.trim() || undefined
       const liveAgent = this.ctx.agents.get(agent.id)
       if (liveAgent !== agent || liveAgent.status !== 'idle') {
         throw new AppProjectError(
@@ -342,6 +344,7 @@ export class AppProjectRegistry extends TypertRemoteService {
             id: activeRunId,
             sessionId: agent.id,
             specRevision: current.spec.revision,
+            instruction: requestedChange,
             sourcePhase,
             startSeq,
             status: 'running',
@@ -395,7 +398,7 @@ export class AppProjectRegistry extends TypertRemoteService {
       this.activeSessions.set(String(agent.id), { projectId: ref.id, runId: activeRunId, startSeq })
       try {
         agent.followup(createUserMessage({
-          content: [{ type: 'text', text: buildBrief(prepared) }],
+          content: [{ type: 'text', text: buildBrief(prepared, requestedChange) }],
           source: {
             kind: 'plugin',
             plugin: '@deepseek-ai/dsh-app-project',
@@ -1000,13 +1003,18 @@ function findRun(project: AppProjectRecord, runId: AppBuildRunId): AppProjectRec
   return build
 }
 
-function buildBrief(project: AppProjectRecord): string {
+function buildBrief(project: AppProjectRecord, instruction?: string): string {
   if (project.spec === undefined) {
     throw new AppProjectError('Accept the Build Brief before generating.', 'APP_PROJECT_INVALID_TRANSITION')
   }
   return [
     `Build Brief: ${project.spec.name}`,
     'Execute this approved specification as a real application build in the current workspace.',
+    instruction === undefined ? undefined : [
+      'Owner-requested change for this run:',
+      instruction,
+      'Preserve working behavior that this request does not explicitly replace.',
+    ].join('\n'),
     [
       'Required execution contract:',
       '- Work only inside the current workspace.',
@@ -1018,7 +1026,7 @@ function buildBrief(project: AppProjectRecord): string {
       '- When an external credential is unavailable, keep the integration boundary explicit and provide a safe local development path.',
     ].join('\n'),
     `Approved AppSpec revision ${project.spec.revision}:\n${JSON.stringify(project.spec, null, 2)}`,
-  ].join('\n\n')
+  ].filter((section): section is string => section !== undefined).join('\n\n')
 }
 
 function turnEndMessage(reason: Exclude<TurnEndReason, { kind: 'completed' }>): string {

@@ -67,7 +67,10 @@ describe('AppProjectProjection', () => {
     expect(projection.getSnapshot().projects[0]?.revision).toBe(2)
     await expect(projection.create('Studio')).resolves.toMatchObject({ revision: 1 })
     await expect(projection.acceptSpec(project(1), request)).resolves.toMatchObject({ revision: 2 })
-    await expect(projection.startBuild(project(1), 'session-1' as never)).resolves.toMatchObject({ revision: 2 })
+    await expect(projection.startBuild(project(1), 'session-1' as never, 'Make the mobile flow shorter.')).resolves.toMatchObject({ revision: 2 })
+    expect(api.startBuild).toHaveBeenCalledWith(
+      'session-1', { id: project(1).id, revision: 1 }, 'Make the mobile flow shorter.',
+    )
     await expect(projection.restoreCheckpoint(project(1), 'checkpoint-1' as never)).resolves.toMatchObject({ revision: 2 })
     await expect(projection.restartPreview(project(1))).resolves.toMatchObject({ revision: 2 })
     await projection.refresh()

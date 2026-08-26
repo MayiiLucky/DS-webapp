@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type {
   AcceptAppSpecRequest, AppBuilderStatus, AppCheckpointId, AppEnvironmentName, AppEnvironmentSnapshot,
   AppFamily, AppProjectPhase, AppProjectSnapshot, AppSpecKey,
 } from '@deepseek-ai/dsh-api-remotes/client'
 import {
-  IconCheckOutline14, IconCodeOutline16, IconDataOutline16, IconFolderOpenOutline16,
-  IconPlusOutline16, IconRefreshOutline16, StateDot, Tooltip,
+  IconChevronDownOutline14, IconCodeOutline16, IconDataOutline16, IconFolderOpenOutline16,
+  IconPlusOutline16, IconRefreshOutline16, IconSendOutline16, IconSparkle16, StateDot, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { AppBuilderKey } from './locales.ts'
@@ -17,7 +17,7 @@ export interface AppBuilderWorkbenchInjected {
   createProject: (title: string) => Promise<AppProjectSnapshot>
   acceptSpec: (project: AppProjectSnapshot, request: AcceptAppSpecRequest) => Promise<AppProjectSnapshot>
   pickWorkspace: () => Promise<string | null>
-  startBuild: (project: AppProjectSnapshot, path: string) => Promise<AppProjectSnapshot>
+  startBuild: (project: AppProjectSnapshot, path: string, instruction?: string) => Promise<AppProjectSnapshot>
   restoreCheckpoint: (project: AppProjectSnapshot, checkpointId: AppCheckpointId) => Promise<AppProjectSnapshot>
   restartPreview: (project: AppProjectSnapshot) => Promise<AppProjectSnapshot>
   refresh: () => Promise<void>
@@ -99,8 +99,14 @@ function formatUpdated(value: string): string {
     .format(new Date(value))
 }
 
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message.trim().length > 0 ? error.message : fallback
+function errorMessage(_error: unknown, fallback: string): string {
+  return fallback
+}
+
+function titleFromIdea(idea: string, fallback: string): string {
+  const firstLine = idea.trim().split(/[\r\n.!?。！？]/u, 1)[0]?.trim() ?? ''
+  if (firstLine.length === 0) return fallback
+  return firstLine.length > 42 ? `${firstLine.slice(0, 39)}...` : firstLine
 }
 
 /** Durable App Builder workbench replacing the ordinary conversation surface in the optional composition. */
@@ -111,80 +117,116 @@ export function AppBuilderWorkbench({
   const [selectedId, setSelectedId] = useState<string>()
   const [showCreate, setShowCreate] = useState(false)
   const [projectName, setProjectName] = useState('')
+  const [starterIdea, setStarterIdea] = useState('')
   const [creating, setCreating] = useState(false)
   const [family, setFamily] = useState<AppFamily>('operational')
   const [purpose, setPurpose] = useState('')
-  const [pageTitle, setPageTitle] = useState('Dashboard')
+  const [pageTitle, setPageTitle] = useState('Workspace')
   const [pagePath, setPagePath] = useState('/')
-  const [expected, setExpected] = useState('A user can open the page and understand the primary action.')
-  const [accepting, setAccepting] = useState(false)
+  const [expected, setExpected] = useState('A user can understand and complete the primary action.')
   const [error, setError] = useState<string>()
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop')
   const [workspacePath, setWorkspacePath] = useState('')
   const [building, setBuilding] = useState(false)
   const [restoringId, setRestoringId] = useState<string>()
   const [restarting, setRestarting] = useState(false)
+  const pendingIdea = useRef<{ readonly projectId: string; readonly idea: string } | undefined>(undefined)
 
-  const selected = useMemo(() => projection.projects.find(project => String(project.id) === selectedId), [projection.projects, selectedId])
+  const selected = useMemo(
+    () => projection.projects.find(project => String(project.id) === selectedId),
+    [projection.projects, selectedId],
+  )
+  const startingNew = selected === undefined || showCreate
+  const latestBuild = selected?.builds.at(-1)
+  const buildRunning = selected?.builds.some(build => build.status === 'running') ?? false
 
   useEffect(() => {
-    if (selected !== undefined) return
+    if (selected !== undefined || showCreate) return
     setSelectedId(projection.projects[0] === undefined ? undefined : String(projection.projects[0].id))
-  }, [projection.projects, selected])
+  }, [projection.projects, selected, showCreate])
 
   useEffect(() => {
     if (selected === undefined) return
+    const queued = pendingIdea.current?.projectId === String(selected.id) ? pendingIdea.current.idea : undefined
+    if (queued !== undefined) pendingIdea.current = undefined
     setFamily(selected.spec?.family ?? 'operational')
-    setPurpose(selected.spec?.description ?? '')
-    setPageTitle(selected.spec?.pages[0]?.title ?? 'Dashboard')
+    setPurpose(selected.spec === undefined ? queued ?? '' : '')
+    setPageTitle(selected.spec?.pages[0]?.title ?? t('defaultPageTitle'))
     setPagePath(selected.spec?.pages[0]?.path ?? '/')
-    setExpected(selected.spec?.acceptanceScenarios[0]?.expected ?? 'A user can open the page and understand the primary action.')
+    setExpected(selected.spec?.acceptanceScenarios[0]?.expected ?? t('defaultExpected'))
     setWorkspacePath(selected.workspace?.path ?? '')
     setError(undefined)
-  }, [selected?.id, selected?.revision])
+  }, [selected?.id, selected?.revision, t])
 
-  const submitCreate = async (event: FormEvent): Promise<void> => {
-    event.preventDefault()
-    if (projectName.trim().length === 0) return
-    setCreating(true)
-    setError(undefined)
-    try {
-      const project = await createProject(projectName.trim())
-      setSelectedId(String(project.id))
-      setProjectName('')
-      setShowCreate(false)
-    } catch {
-      setError(t('operationFailed'))
-    } finally {
-      setCreating(false)
-    }
-  }
+  const templates = useMemo(() => [
+    { title: t('templateOperations'), body: t('templateOperationsBody'), idea: t('templateOperationsPrompt'), family: 'operational' as const, page: t('templateOperationsPage') },
+    { title: t('templateBooking'), body: t('templateBookingBody'), idea: t('templateBookingPrompt'), family: 'transactional' as const, page: t('templateBookingPage') },
+    { title: t('templateMembership'), body: t('templateMembershipBody'), idea: t('templateMembershipPrompt'), family: 'content' as const, page: t('templateMembershipPage') },
+    { title: t('templateDashboard'), body: t('templateDashboardBody'), idea: t('templateDashboardPrompt'), family: 'data' as const, page: t('templateDashboardPage') },
+  ], [t])
 
-  const chooseWorkspace = async (): Promise<void> => {
+  const chooseWorkspace = async (): Promise<string | null> => {
     try {
       const path = await pickWorkspace()
       if (path !== null) setWorkspacePath(path)
+      return path
     } catch (cause: unknown) {
       setError(errorMessage(cause, t('operationFailed')))
+      return null
     }
   }
 
-  const generate = async (): Promise<void> => {
-    if (selected?.spec === undefined) return
-    let path = workspacePath
-    if (path.length === 0) {
-      const picked = await pickWorkspace().catch((cause: unknown) => {
-        setError(errorMessage(cause, t('operationFailed')))
-        return null
-      })
-      if (picked === null) return
-      path = picked
-      setWorkspacePath(picked)
-    }
+  const resolveWorkspace = async (): Promise<string | null> => {
+    if (workspacePath.length > 0) return workspacePath
+    return chooseWorkspace()
+  }
+
+  const submitCreate = async (event: FormEvent): Promise<void> => {
+    event.preventDefault()
+    const idea = starterIdea.trim()
+    if (idea.length === 0) return
+    setCreating(true)
     setBuilding(true)
     setError(undefined)
     try {
-      await startBuild(selected, path)
+      const title = projectName.trim() || titleFromIdea(idea, t('untitledProject'))
+      const project = await createProject(title)
+      pendingIdea.current = { projectId: String(project.id), idea }
+      setSelectedId(String(project.id))
+      setShowCreate(false)
+      setPurpose(idea)
+      const path = await chooseWorkspace()
+      if (path === null) return
+      const specified = await acceptSpec(project, buildRequest(
+        project, family, idea, pageTitle || t('defaultPageTitle'), pagePath, expected || t('defaultExpected'),
+      ))
+      await startBuild(specified, path)
+      setStarterIdea('')
+      setProjectName('')
+    } catch (cause: unknown) {
+      setError(errorMessage(cause, t('operationFailed')))
+    } finally {
+      setCreating(false)
+      setBuilding(false)
+    }
+  }
+
+  const runBuild = async (instruction?: string): Promise<void> => {
+    if (selected === undefined) return
+    const requestedChange = instruction?.trim() || purpose.trim()
+    if (selected.spec === undefined && requestedChange.length === 0) return
+    const path = await resolveWorkspace()
+    if (path === null) return
+    setBuilding(true)
+    setError(undefined)
+    try {
+      if (selected.spec === undefined) {
+        const specified = await acceptSpec(selected, buildRequest(selected, family, requestedChange, pageTitle, pagePath, expected))
+        await startBuild(specified, path)
+      } else {
+        await startBuild(selected, path, requestedChange.length === 0 ? undefined : requestedChange)
+      }
+      setPurpose('')
     } catch (cause: unknown) {
       setError(errorMessage(cause, t('operationFailed')))
     } finally {
@@ -218,238 +260,245 @@ export function AppBuilderWorkbench({
     }
   }
 
-  const latestBuild = selected?.builds.at(-1)
-
-  const submitSpec = async (event: FormEvent): Promise<void> => {
-    event.preventDefault()
-    /* v8 ignore next -- The specification form only exists while a project is selected. */
-    if (selected === undefined) return
-    setAccepting(true)
-    setError(undefined)
-    try {
-      await acceptSpec(selected, buildRequest(selected, family, purpose, pageTitle, pagePath, expected))
-    } catch {
-      setError(t('operationFailed'))
-    } finally {
-      setAccepting(false)
-    }
+  const selectTemplate = (template: TemplateOption, target: 'starter' | 'project'): void => {
+    setFamily(template.family)
+    setPageTitle(template.page)
+    setExpected(t('defaultExpected'))
+    if (target === 'starter') setStarterIdea(template.idea)
+    else setPurpose(template.idea)
   }
 
   return (
     <main className={css.workbench} aria-label={t('product')}>
-      <div className={css.statusTrack} aria-hidden="true" />
-      <aside className={css.briefPanel}>
+      <div className={css.statusTrack} data-working={buildRunning || building} aria-hidden="true" />
+      <aside className={css.collaborationPanel}>
         <header className={css.panelHeader}>
-          <div>
-            <p className={css.eyebrow}>{t('product')}</p>
-            <h1>{t('projects')}</h1>
-          </div>
+          <div><p className={css.eyebrow}>{t('product')}</p><h1>{startingNew ? t('newApp') : selected.title}</h1></div>
           <div className={css.headerActions}>
             <Tooltip label={t('refresh')} side="bottom">
-              <button className={css.iconButton} type="button" aria-label={t('refresh')} onClick={() => { void refresh() }}>
-                <IconRefreshOutline16 />
-              </button>
+              <button className={css.iconButton} type="button" aria-label={t('refresh')} onClick={() => { void refresh() }}><IconRefreshOutline16 /></button>
             </Tooltip>
             <Tooltip label={t('newProject')} side="bottom">
-              <button className={css.iconButton} type="button" aria-label={t('newProject')} onClick={() => { setShowCreate(true) }}>
-                <IconPlusOutline16 />
-              </button>
+              <button className={css.iconButton} type="button" aria-label={t('newProject')} onClick={() => { setShowCreate(true) }}><IconPlusOutline16 /></button>
             </Tooltip>
           </div>
         </header>
-
-        {showCreate && (
-          <form className={css.createForm} onSubmit={(event) => { void submitCreate(event) }}>
-            <label htmlFor="app-project-name">{t('projectName')}</label>
-            <input id="app-project-name" autoFocus value={projectName} onChange={(event) => { setProjectName(event.target.value) }} />
-            {error !== undefined && <p className={css.error} role="alert">{error}</p>}
-            <div className={css.formActions}>
-              <button type="button" onClick={() => { setShowCreate(false) }}>{t('cancel')}</button>
-              <button className={css.primaryButton} type="submit" disabled={creating || projectName.trim().length === 0}>
-                {creating ? t('creating') : t('create')}
-              </button>
-            </div>
-          </form>
-        )}
 
         <nav className={css.projectList} aria-label={t('selectProject')}>
           {projection.phase === 'loading' && <p className={css.quietState}>{t('loading')}</p>}
           {projection.projects.length === 0 && projection.phase !== 'loading' && <p className={css.quietState}>{t('emptyProjects')}</p>}
           {projection.projects.map(project => (
-            <button
-              type="button"
-              key={String(project.id)}
-              className={String(project.id) === selectedId ? css.projectActive : css.projectButton}
-              onClick={() => { setSelectedId(String(project.id)) }}
-            >
+            <button type="button" key={String(project.id)} className={String(project.id) === selectedId && !showCreate ? css.projectActive : css.projectButton} onClick={() => { setShowCreate(false); setSelectedId(String(project.id)) }}>
               <span className={css.projectRow}><StateDot state={stateDot(project.status)} /><strong>{project.title}</strong></span>
               <span>{t(PHASE_KEY[project.phase])} · r{project.revision}</span>
             </button>
           ))}
         </nav>
 
-        {selected !== undefined && (
-          <form className={css.briefForm} onSubmit={(event) => { void submitSpec(event) }}>
-            <div className={css.sectionHeading}>
-              <span>{t('buildBrief')}</span>
-              {selected.spec !== undefined && <span className={css.committed}><IconCheckOutline14 />{t('accepted')}</span>}
+        {startingNew ? (
+          <section className={css.startingNote}>
+            <IconSparkle16 />
+            <div><strong>{t('startWithIdea')}</strong><span>{t('startWithIdeaHint')}</span></div>
+            {selected !== undefined && <button type="button" onClick={() => { setShowCreate(false) }}>{t('backToProject')}</button>}
+          </section>
+        ) : (
+          <section className={css.creatorPanel}>
+            <div className={css.agentMessage}>
+              <span><IconSparkle16 /></span>
+              <div><strong>{selected.spec === undefined ? t('agentDraftTitle') : t('agentChangeTitle')}</strong><p>{selected.spec === undefined ? t('agentDraftBody') : t('agentChangeBody')}</p></div>
             </div>
-            <p className={css.hint}>{t('briefHint')}</p>
-            <label htmlFor="app-family">{t('family')}</label>
-            <select id="app-family" value={family} onChange={(event) => { setFamily(event.target.value as AppFamily) }}>
-              <option value="operational">{t('operational')}</option>
-              <option value="transactional">{t('transactional')}</option>
-              <option value="content">{t('content')}</option>
-              <option value="data">{t('data')}</option>
-            </select>
-            <label htmlFor="app-purpose">{t('purpose')}</label>
-            <textarea id="app-purpose" rows={3} required value={purpose} placeholder={t('purposePlaceholder')} onChange={(event) => { setPurpose(event.target.value) }} />
-            <div className={css.twoFields}>
-              <label>{t('pageTitle')}<input required value={pageTitle} placeholder={t('pageTitlePlaceholder')} onChange={(event) => { setPageTitle(event.target.value) }} /></label>
-              <label>{t('pagePath')}<input required pattern="/[^\\s?#]*" value={pagePath} onChange={(event) => { setPagePath(event.target.value) }} /></label>
+            <label className={css.promptLabel} htmlFor="app-intent">{selected.spec === undefined ? t('ideaPrompt') : t('changePrompt')}</label>
+            <div className={css.promptComposer}>
+              <textarea id="app-intent" rows={5} value={purpose} placeholder={selected.spec === undefined ? t('ideaPlaceholder') : t('changePlaceholder')} onChange={(event) => { setPurpose(event.target.value) }} />
+              <div className={css.composerFooter}>
+                <span>{selected.spec === undefined ? t('planUpdatesLive') : t('changeCheckpointHint')}</span>
+                <button type="button" aria-label={selected.spec === undefined ? t('createFirstVersion') : t('applyChange')} disabled={purpose.trim().length === 0 || building || buildRunning} onClick={() => { void runBuild() }}><IconSendOutline16 /></button>
+              </div>
             </div>
-            <label htmlFor="app-expected">{t('expected')}</label>
-            <textarea id="app-expected" rows={3} required value={expected} placeholder={t('expectedPlaceholder')} onChange={(event) => { setExpected(event.target.value) }} />
-            <div className={css.stackNote}><IconCodeOutline16 /><span><small>{t('fixedStack')}</small>{t('fixedStackValue')}</span></div>
-            <div className={css.workspaceField}>
-              <label htmlFor="app-workspace">{t('workspace')}</label>
-              <div><input id="app-workspace" readOnly value={workspacePath} placeholder={t('emptyFolderHint')} /><button type="button" onClick={() => { void chooseWorkspace() }}>{t('chooseFolder')}</button></div>
-              <small>{t('emptyFolderHint')}</small>
-            </div>
-            {error !== undefined && <p className={css.error} role="alert">{error}</p>}
-            {selected.statusDetail !== undefined && <p className={css.error} role="alert">{selected.statusDetail.message}</p>}
-            <div className={css.formActions}>
-              <button type="submit" disabled={accepting || building}>
-                {accepting ? t('accepting') : t('acceptSpec')}
-              </button>
-              <button className={css.primaryButton} type="button" disabled={selected.spec === undefined || building || selected.builds.some(build => build.status === 'running')} onClick={() => { void generate() }}>
-                {building || latestBuild?.status === 'running' ? t('generating') : t('generate')}
-              </button>
-            </div>
-          </form>
+            {purpose.trim().length === 0 && selected.spec === undefined && <div className={css.suggestionRow}>
+              {templates.slice(0, 3).map(template => <button key={template.title} type="button" onClick={() => { selectTemplate(template, 'project') }}>{template.title}</button>)}
+            </div>}
+            {error !== undefined && <OperationError message={error} retryLabel={t('retry')} onRetry={() => { void runBuild(latestBuild?.instruction) }} />}
+            {selected.statusDetail !== undefined && <OperationError message={selected.statusDetail.message} retryLabel={t('retryBuild')} onRetry={() => { void runBuild(latestBuild?.instruction) }} />}
+            <button className={css.primaryButton} type="button" disabled={purpose.trim().length === 0 || building || buildRunning} onClick={() => { void runBuild() }}>
+              {building || buildRunning ? t('generating') : selected.spec === undefined ? t('createFirstVersion') : t('applyChange')}
+            </button>
+            <small className={css.actionHint}>{purpose.trim().length === 0 ? selected.spec === undefined ? t('describeToContinue') : t('changeToContinue') : selected.spec === undefined ? t('folderOnCreate') : t('checkpointOnChange')}</small>
+            <details className={css.buildSettings}>
+              <summary><IconCodeOutline16 />{t('buildSettings')}<IconChevronDownOutline14 /></summary>
+              <div className={css.settingsBody}>
+                {selected.spec === undefined ? <>
+                  <label htmlFor="app-family">{t('family')}</label>
+                  <select id="app-family" value={family} onChange={(event) => { setFamily(event.target.value as AppFamily) }}>
+                    <option value="operational">{t('operational')}</option><option value="transactional">{t('transactional')}</option><option value="content">{t('content')}</option><option value="data">{t('data')}</option>
+                  </select>
+                  <div className={css.twoFields}>
+                    <label>{t('pageTitle')}<input required value={pageTitle} onChange={(event) => { setPageTitle(event.target.value) }} /></label>
+                    <label>{t('pagePath')}<input required pattern="/[^\\s?#]*" value={pagePath} onChange={(event) => { setPagePath(event.target.value) }} /></label>
+                  </div>
+                  <label htmlFor="app-expected">{t('expected')}</label>
+                  <textarea id="app-expected" rows={2} required value={expected} onChange={(event) => { setExpected(event.target.value) }} />
+                </> : <div className={css.acceptedPlan}>
+                  <span><small>{t('family')}</small>{t(selected.spec.family)}</span><span><small>{t('pageTitle')}</small>{selected.spec.pages[0]?.title}</span>
+                </div>}
+                <div className={css.stackNote}><IconCodeOutline16 /><span><small>{t('technology')}</small>{t('fixedStackValue')}</span></div>
+                <div className={css.workspaceField}>
+                  <label htmlFor="app-workspace">{t('workspace')}</label>
+                  <div><input id="app-workspace" readOnly value={workspacePath} placeholder={t('managedFolderHint')} /><button type="button" onClick={() => { void chooseWorkspace() }}>{t('chooseFolder')}</button></div>
+                </div>
+              </div>
+            </details>
+          </section>
         )}
       </aside>
 
       <section className={css.previewPanel}>
         <header className={css.previewHeader}>
-          <div><span>{t('preview')}</span><small><StateDot state={selected?.status === 'working' ? 'ongoing' : 'done'} />{t('durable')}</small></div>
-          <div className={css.segmented} aria-label={t('preview')}>
+          <div><span>{startingNew ? t('startNewApp') : t('preview')}</span><small><StateDot state={buildRunning ? 'ongoing' : 'done'} />{buildRunning ? t('buildingNow') : t('saved')}</small></div>
+          {!startingNew && <div className={css.segmented} aria-label={t('preview')}>
             <button type="button" aria-pressed={viewport === 'desktop'} onClick={() => { setViewport('desktop') }}>{t('desktop')}</button>
             <button type="button" aria-pressed={viewport === 'mobile'} onClick={() => { setViewport('mobile') }}>{t('mobile')}</button>
-          </div>
+          </div>}
         </header>
-        <div className={css.previewCanvas}>
-          <div className={viewport === 'mobile' ? css.browserMobile : css.browser}>
-            <div className={css.browserBar}><i /><i /><i /><span>{selected?.preview.url ?? selected?.spec?.pages[0]?.path ?? '/'}</span></div>
-            {selected === undefined ? (
-              <EmptyPreview icon={<IconPlusOutline16 />} title={t('noProjectTitle')} body={t('noProjectBody')} />
-            ) : selected.spec === undefined ? (
-              <EmptyPreview icon={<IconCodeOutline16 />} title={t('noPreviewTitle')} body={t('noPreviewBody')} />
-            ) : selected.preview.status === 'ready' && selected.preview.url !== undefined ? (
-              <iframe className={css.previewFrame} title={`${selected.title} ${t('preview')}`} src={selected.preview.url} sandbox="allow-forms allow-modals allow-popups allow-same-origin allow-scripts" />
-            ) : selected.preview.status === 'starting' ? (
-              <EmptyPreview icon={<IconRefreshOutline16 />} title={t('previewStarting')} body={selected.preview.url ?? t('previewPendingBody')} />
-            ) : (
-              <article className={css.specPreview}>
-                <nav><strong>{selected.spec.name}</strong><span>{selected.spec.pages.map(page => page.title).join(' · ')}</span></nav>
-                <div className={css.previewHero}>
-                  <p>{t(PHASE_KEY[selected.phase])} · {t(STATUS_KEY[selected.status])}</p>
-                  <h2>{selected.spec.pages[0]?.title}</h2>
-                  <span>{selected.spec.description}</span>
-                  {selected.currentCheckpointId === undefined
-                    ? <button type="button" disabled>{t('previewPending')}</button>
-                    : <button type="button" disabled={restarting} onClick={() => { void restart() }}>{restarting ? t('restarting') : t('restartPreview')}</button>}
-                </div>
-                <div className={css.previewRows}>
-                  <div><IconCodeOutline16 /><span><small>{t('specification')}</small>{selected.spec.preset}</span></div>
-                  <div><IconDataOutline16 /><span><small>{t('environments')}</small>{selected.spec.environments.join(' · ')}</span></div>
-                </div>
-                <footer><StateDot state="warning" />{t('previewPendingBody')}</footer>
-              </article>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <aside className={css.structurePanel}>
-        <header className={css.panelHeader}>
-          <div><p className={css.eyebrow}>PROJECT</p><h2>{t('appStructure')}</h2></div>
-          {selected !== undefined && <span className={css.revision}>r{selected.revision}</span>}
-        </header>
-        {selected === undefined ? <p className={css.quietState}>{t('noProjectBody')}</p> : (
-          <div className={css.structureScroll}>
-            <section className={css.summaryStrip}>
-              <div><StateDot state={stateDot(selected.status)} /><strong>{t(STATUS_KEY[selected.status])}</strong></div>
-              <span>{t(PHASE_KEY[selected.phase])}</span>
-              <small>{t('updated')} {formatUpdated(selected.updatedAt)}</small>
-            </section>
-            {latestBuild !== undefined && <section className={css.buildProgress}>
-              <h3>{t('buildProgress')}</h3>
-              {BUILD_STAGES.map(([stage, label], index) => {
-                const currentIndex = BUILD_STAGES.findIndex(([candidate]) => candidate === latestBuild.stage)
-                const state = index < currentIndex || latestBuild.status === 'succeeded'
-                  ? 'done' : index === currentIndex && latestBuild.status === 'failed' ? 'error' : index === currentIndex ? 'ongoing' : 'warning'
-                return <div key={stage}><StateDot state={state} /><span>{t(label)}</span></div>
-              })}
-            </section>}
-            <StructureGroup icon={<IconCodeOutline16 />} label={t('changedFiles')} count={latestBuild?.changes.length ?? 0}>
-              {latestBuild?.changes.map(change => <ResourceRow key={`${change.operation}:${change.path}`} primary={change.path} secondary={change.operation} />)}
-              {(latestBuild?.changes.length ?? 0) === 0 && <p className={css.groupEmpty}>{t('noChanges')}</p>}
-            </StructureGroup>
-            <section className={css.checkpoints}>
-              <h3>{t('checkpoints')}<small>{selected.checkpoints.length}</small></h3>
-              {selected.checkpoints.length === 0 && <p className={css.groupEmpty}>{t('noCheckpoints')}</p>}
-              {[...selected.checkpoints].reverse().map(checkpoint => (
-                <div key={String(checkpoint.id)}>
-                  <span><strong>{checkpoint.label}</strong><small>{formatUpdated(checkpoint.createdAt)}</small></span>
-                  {selected.currentCheckpointId === checkpoint.id
-                    ? <em>{t('current')}</em>
-                    : <button type="button" disabled={restoringId !== undefined || selected.builds.some(build => build.status === 'running')} onClick={() => { void restore(checkpoint.id) }}>
-                      {restoringId === String(checkpoint.id) ? t('restoring') : t('restore')}
-                    </button>}
-                </div>
-              ))}
-            </section>
-            <StructureGroup icon={<IconFolderOpenOutline16 />} label={t('pages')} count={selected.spec?.pages.length ?? 0}>
-              {selected.spec?.pages.map(page => <ResourceRow key={String(page.key)} primary={page.title} secondary={page.path} />)}
-            </StructureGroup>
-            <StructureGroup icon={<IconDataOutline16 />} label={t('entities')} count={selected.spec?.entities.length ?? 0}>
-              {selected.spec?.entities.map(entity => <ResourceRow key={String(entity.key)} primary={entity.name} secondary={`${entity.fields.length}`} />)}
-            </StructureGroup>
-            <StructureGroup icon={<IconCodeOutline16 />} label={t('cloudPlan')} count={selected.spec?.cloudResources.length ?? 0}>
-              {selected.spec?.cloudResources.map(resource => <ResourceRow key={String(resource.key)} primary={resource.capability} secondary={resource.required ? t('required') : t('optional')} />)}
-            </StructureGroup>
-            <section className={css.environments}>
-              <h3>{t('environments')}</h3>
-              {selected.environments.map(environment => (
-                <div key={environment.name}>
-                  <span>{t(ENVIRONMENT_KEY[environment.name])}</span>
-                  <strong data-status={environment.status}>{t(ENVIRONMENT_STATUS_KEY[environment.status])}</strong>
-                </div>
-              ))}
-            </section>
-            <div className={css.releaseActions}>
-              <button type="button" disabled title={t('unavailable')}>{t('publish')}</button>
-              <small>{t('unavailable')}</small>
+        {startingNew ? <WelcomeStage projectName={projectName} idea={starterIdea} templates={templates} creating={creating} error={error} t={t} onProjectName={setProjectName} onIdea={setStarterIdea} onTemplate={(template) => { selectTemplate(template, 'starter') }} onSubmit={submitCreate} /> : (
+          <div className={css.previewCanvas}>
+            <div className={viewport === 'mobile' ? css.browserMobile : css.browser}>
+              <div className={css.browserBar}>
+                <i /><i /><i /><span>{selected.preview.url ?? selected.spec?.pages[0]?.path ?? pagePath}</span>
+              </div>
+              {selected.preview.status === 'ready' && selected.preview.url !== undefined ? <iframe className={css.previewFrame} title={`${selected.title} ${t('preview')}`} src={selected.preview.url} sandbox="allow-forms allow-modals allow-popups allow-same-origin allow-scripts" /> : selected.preview.status === 'starting' || buildRunning ? <BuildWaiting project={selected} latestBuild={latestBuild} t={t} /> : <ConceptPreview project={selected} liveIdea={purpose} pageTitle={pageTitle} t={t} onRestart={selected.currentCheckpointId === undefined ? undefined : () => { void restart() }} restarting={restarting} />}
             </div>
           </div>
         )}
+      </section>
+
+      <aside className={css.memoryPanel}>
+        <header className={css.panelHeader}>
+          <div><p className={css.eyebrow}>{t('projectMemoryEyebrow')}</p><h2>{t('projectMemory')}</h2></div>
+          {selected !== undefined && !showCreate && <span className={css.revision}>r{selected.revision}</span>}
+        </header>
+        {startingNew ? <OnboardingMemory t={t} /> : <div className={css.memoryScroll}>
+          <section className={css.summaryStrip}><div><StateDot state={stateDot(selected.status)} /><strong>{t(STATUS_KEY[selected.status])}</strong></div><span>{t(PHASE_KEY[selected.phase])}</span><small>{t('updated')} {formatUpdated(selected.updatedAt)}</small></section>
+          <section className={css.nextStep} data-status={selected.status}><small>{t('nextStep')}</small><strong>{nextStepTitle(selected, latestBuild, t)}</strong><p>{nextStepBody(selected, latestBuild, t)}</p></section>
+          {latestBuild !== undefined && <BuildProgress build={latestBuild} t={t} />}
+          <details className={css.memoryGroup} open={selected.checkpoints.length > 0}>
+            <summary><span>{t('versions')}</span><small>{selected.checkpoints.length}</small><IconChevronDownOutline14 /></summary>
+            <div className={css.groupBody}>
+              {selected.checkpoints.length === 0 && <p className={css.groupEmpty}>{t('noVersions')}</p>}
+              {[...selected.checkpoints].reverse().map(checkpoint => <div className={css.checkpointRow} key={String(checkpoint.id)}>
+                <span><strong>{checkpoint.label}</strong><small>{formatUpdated(checkpoint.createdAt)}</small></span>
+                {selected.currentCheckpointId === checkpoint.id ? <em>{t('current')}</em> : <button type="button" disabled={restoringId !== undefined || buildRunning} onClick={() => { void restore(checkpoint.id) }}>{restoringId === String(checkpoint.id) ? t('restoring') : t('restore')}</button>}
+              </div>)}
+            </div>
+          </details>
+          <details className={css.memoryGroup}>
+            <summary><span>{t('changedFiles')}</span><small>{latestBuild?.changes.length ?? 0}</small><IconChevronDownOutline14 /></summary>
+            <div className={css.groupBody}>{latestBuild?.changes.map(change => <ResourceRow key={`${change.operation}:${change.path}`} primary={change.path} secondary={change.operation} />)}{(latestBuild?.changes.length ?? 0) === 0 && <p className={css.groupEmpty}>{t('noChanges')}</p>}</div>
+          </details>
+          <details className={css.memoryGroup}>
+            <summary><span>{t('technicalDetails')}</span><small>{t('optional')}</small><IconChevronDownOutline14 /></summary>
+            <div className={css.groupBody}>
+              <StructureGroup icon={<IconFolderOpenOutline16 />} label={t('pages')}>{selected.spec?.pages.map(page => <ResourceRow key={String(page.key)} primary={page.title} secondary={page.path} />)}</StructureGroup>
+              <StructureGroup icon={<IconDataOutline16 />} label={t('entities')}>{selected.spec?.entities.map(entity => <ResourceRow key={String(entity.key)} primary={entity.name} secondary={`${entity.fields.length}`} />)}</StructureGroup>
+              <StructureGroup icon={<IconCodeOutline16 />} label={t('environments')}>{selected.environments.map(environment => <ResourceRow key={environment.name} primary={t(ENVIRONMENT_KEY[environment.name])} secondary={t(ENVIRONMENT_STATUS_KEY[environment.status])} />)}</StructureGroup>
+            </div>
+          </details>
+          <p className={css.publishNote}>{t('publishAfterPreview')}</p>
+        </div>}
       </aside>
     </main>
   )
 }
 
-function EmptyPreview({ icon, title, body }: { icon: ReactNode; title: string; body: string }): ReactNode {
-  return <div className={css.emptyPreview}><span>{icon}</span><h2>{title}</h2><p>{body}</p></div>
+interface TemplateOption {
+  readonly title: string
+  readonly body: string
+  readonly idea: string
+  readonly family: AppFamily
+  readonly page: string
 }
 
-function StructureGroup({ icon, label, count, children }: {
-  icon: ReactNode
-  label: string
-  count: number
-  children: ReactNode
+function WelcomeStage({ projectName, idea, templates, creating, error, t, onProjectName, onIdea, onTemplate, onSubmit }: {
+  projectName: string
+  idea: string
+  templates: readonly TemplateOption[]
+  creating: boolean
+  error: string | undefined
+  t: AppBuilderWorkbenchProps['t']
+  onProjectName: (value: string) => void
+  onIdea: (value: string) => void
+  onTemplate: (template: TemplateOption) => void
+  onSubmit: (event: FormEvent) => Promise<void>
 }): ReactNode {
-  return <section className={css.structureGroup}><h3>{icon}<span>{label}</span><small>{count}</small></h3>{children}</section>
+  return <div className={css.welcomeStage}>
+    <div className={css.welcomeIntro}><span className={css.welcomeMark}><IconSparkle16 /></span><p>{t('welcomeEyebrow')}</p><h2>{t('welcomeTitle')}</h2><span>{t('welcomeBody')}</span></div>
+    <form className={css.ideaForm} onSubmit={(event) => { void onSubmit(event) }}>
+      <label htmlFor="starter-idea">{t('ideaPrompt')}</label>
+      <textarea id="starter-idea" autoFocus rows={5} value={idea} placeholder={t('welcomePlaceholder')} onChange={(event) => { onIdea(event.target.value) }} />
+      <div className={css.ideaFooter}><span>{t('firstVersionHint')}</span><button type="submit" disabled={creating || idea.trim().length === 0}>{creating ? t('creatingFirstVersion') : t('createFirstVersion')}<IconSendOutline16 /></button></div>
+      {error !== undefined && <p className={css.error} role="alert">{error}</p>}
+      <details className={css.namingDetails}><summary>{t('nameItYourself')}<IconChevronDownOutline14 /></summary><label htmlFor="starter-name">{t('projectName')}</label><input id="starter-name" value={projectName} placeholder={t('nameGeneratedHint')} onChange={(event) => { onProjectName(event.target.value) }} /></details>
+    </form>
+    <div className={css.templateSection}><div><strong>{t('startFromExample')}</strong><span>{t('startFromExampleHint')}</span></div><div className={css.templateGrid}>{templates.map(template => <button type="button" key={template.title} onClick={() => { onTemplate(template) }}><strong>{template.title}</strong><span>{template.body}</span></button>)}</div></div>
+  </div>
+}
+
+function ConceptPreview({ project, liveIdea, pageTitle, t, onRestart, restarting }: {
+  project: AppProjectSnapshot
+  liveIdea: string
+  pageTitle: string
+  t: AppBuilderWorkbenchProps['t']
+  onRestart: (() => void) | undefined
+  restarting: boolean
+}): ReactNode {
+  const description = liveIdea.trim() || project.spec?.description || t('conceptFallback')
+  const title = project.spec?.pages[0]?.title ?? pageTitle
+  return <article className={css.conceptPreview}>
+    <nav><strong>{project.title}</strong><span>{t('conceptNavigation')}</span></nav>
+    <div className={css.conceptBody}><aside><span className={css.conceptLogo}>{project.title.slice(0, 1).toUpperCase()}</span><i /><i /><i /></aside><main><p>{t('livingPlan')}</p><h2>{title}</h2><span>{description}</span><button type="button" disabled>{t('primaryAction')}</button><div className={css.conceptList}><div><b /><span><strong>{t('conceptItemOne')}</strong><small>{t('conceptItemOneBody')}</small></span></div><div><b /><span><strong>{t('conceptItemTwo')}</strong><small>{t('conceptItemTwoBody')}</small></span></div><div><b /><span><strong>{t('conceptItemThree')}</strong><small>{t('conceptItemThreeBody')}</small></span></div></div></main></div>
+    <footer><span><StateDot state="warning" />{project.spec === undefined ? t('conceptDraft') : t('conceptCommitted')}</span>{onRestart !== undefined && <button type="button" disabled={restarting} onClick={onRestart}>{restarting ? t('restarting') : t('restartPreview')}</button>}</footer>
+  </article>
+}
+
+function BuildWaiting({ project, latestBuild, t }: { project: AppProjectSnapshot; latestBuild: AppProjectSnapshot['builds'][number] | undefined; t: AppBuilderWorkbenchProps['t'] }): ReactNode {
+  const currentIndex = BUILD_STAGES.findIndex(([candidate]) => candidate === latestBuild?.stage)
+  return <div className={css.buildWaiting}><span className={css.buildSpinner}><IconSparkle16 /></span><p>{t('buildingEyebrow')}</p><h2>{t('buildingTitle')}</h2><span>{latestBuild?.instruction ?? project.spec?.description}</span><div className={css.buildSteps}>{BUILD_STAGES.map(([stage, label], index) => <div key={stage} data-active={index === currentIndex} data-complete={index < currentIndex}><StateDot state={index < currentIndex ? 'done' : index === currentIndex ? 'ongoing' : 'warning'} /><span>{t(label)}</span></div>)}</div></div>
+}
+
+function OnboardingMemory({ t }: { t: AppBuilderWorkbenchProps['t'] }): ReactNode {
+  return <div className={css.onboardingMemory}><p>{t('memoryIntro')}</p><ol><li data-active="true"><span>1</span><div><strong>{t('memoryStepIdea')}</strong><small>{t('memoryStepIdeaBody')}</small></div></li><li><span>2</span><div><strong>{t('memoryStepBuild')}</strong><small>{t('memoryStepBuildBody')}</small></div></li><li><span>3</span><div><strong>{t('memoryStepRefine')}</strong><small>{t('memoryStepRefineBody')}</small></div></li><li><span>4</span><div><strong>{t('memoryStepPublish')}</strong><small>{t('memoryStepPublishBody')}</small></div></li></ol></div>
+}
+
+function BuildProgress({ build, t }: { build: AppProjectSnapshot['builds'][number]; t: AppBuilderWorkbenchProps['t'] }): ReactNode {
+  const currentIndex = BUILD_STAGES.findIndex(([candidate]) => candidate === build.stage)
+  return <section className={css.buildProgress}><h3>{t('buildProgress')}</h3>{build.instruction !== undefined && <p>{t('requestedChange')}: {build.instruction}</p>}{BUILD_STAGES.map(([stage, label], index) => {
+    const state = index < currentIndex || build.status === 'succeeded' ? 'done' : index === currentIndex && build.status === 'failed' ? 'error' : index === currentIndex ? 'ongoing' : 'warning'
+    return <div key={stage}><StateDot state={state} /><span>{t(label)}</span></div>
+  })}</section>
+}
+
+function OperationError({ message, retryLabel, onRetry }: { message: string; retryLabel: string; onRetry: () => void }): ReactNode {
+  return <div className={css.operationError} role="alert"><strong>{message}</strong><button type="button" onClick={onRetry}>{retryLabel}</button></div>
+}
+
+function nextStepTitle(project: AppProjectSnapshot, build: AppProjectSnapshot['builds'][number] | undefined, t: AppBuilderWorkbenchProps['t']): string {
+  if (build?.status === 'running') return t('nextBuildingTitle')
+  if (project.status === 'failed' || project.status === 'waiting') return t('nextRecoverTitle')
+  if (project.preview.status === 'ready') return t('nextRefineTitle')
+  if (project.spec === undefined) return t('nextDescribeTitle')
+  return t('nextGenerateTitle')
+}
+
+function nextStepBody(project: AppProjectSnapshot, build: AppProjectSnapshot['builds'][number] | undefined, t: AppBuilderWorkbenchProps['t']): string {
+  if (build?.status === 'running') return t('nextBuildingBody')
+  if (project.status === 'failed' || project.status === 'waiting') return t('nextRecoverBody')
+  if (project.preview.status === 'ready') return t('nextRefineBody')
+  if (project.spec === undefined) return t('nextDescribeBody')
+  return t('nextGenerateBody')
+}
+
+function StructureGroup({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }): ReactNode {
+  return <section className={css.structureGroup}><h3>{icon}<span>{label}</span></h3>{children}</section>
 }
 
 function ResourceRow({ primary, secondary }: { primary: string; secondary: string }): ReactNode {

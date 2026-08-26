@@ -104,6 +104,8 @@ export interface AppBuildRunSnapshot {
   readonly sessionId: SessionId
   /** Accepted AppSpec revision rendered into the Build Brief. */
   readonly specRevision: number
+  /** Owner-authored change request applied by this run, absent for the first build. */
+  readonly instruction?: string | undefined
   /** Project phase restored when generation fails before a result checkpoint. */
   readonly sourcePhase: 'specified' | 'preview-ready' | 'production'
   /** First session event sequence that may belong to this run. */

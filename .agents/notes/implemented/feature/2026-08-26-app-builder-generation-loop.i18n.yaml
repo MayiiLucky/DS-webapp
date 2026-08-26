@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-08-26-app-builder-generation-loop.md
-2026-08-26-app-builder-generation-loop.md: 2000aa0ff69da62f652392bb98458c5626edad69
-2026-08-26-app-builder-generation-loop.zh.md: a43f1af9f38a788eaee93a1d3bec68b98aab93d7
+2026-08-26-app-builder-generation-loop.md: ec064683008e72a55c5cb01531f23cbc66c2ebe8
+2026-08-26-app-builder-generation-loop.zh.md: b465d32ec9499a847511950d54b7f6e16c59d201

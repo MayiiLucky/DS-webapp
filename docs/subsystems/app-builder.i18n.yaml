@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/app-builder.md
-app-builder.md: 5401abf566405c084b2fda5c387fee7ac08058fa
-app-builder.zh.md: f5416d07ee048e4949899339a00ce4fbb1be04e3
+app-builder.md: 053153e72be071898a3a66235ba88ae14b2b7be6
+app-builder.zh.md: 49f04371d945d1eba66ed1c1681e4b039e7713b2

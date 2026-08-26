@@ -281,13 +281,20 @@ describe('AppProjectRegistry generation loop', () => {
     contexts.push(result.ctx)
     const draft = await result.projects.create({ title: 'Booking Studio' })
     const specified = await result.projects.acceptSpec(draft, spec())
-    const running = await result.projects.startBuild(generation.agent as never, specified)
+    const running = await result.projects.startBuild(
+      generation.agent as never, specified, 'Make booking mobile-first and keep the current data flow.',
+    )
 
     expect(running).toMatchObject({ phase: 'generating', status: 'working' })
-    expect(running.builds.at(-1)).toMatchObject({ status: 'running', stage: 'harness' })
+    expect(running.builds.at(-1)).toMatchObject({
+      status: 'running', stage: 'harness', instruction: 'Make booking mobile-first and keep the current data flow.',
+    })
     const prompt = generation.followup.mock.calls[0]?.[0]
     expect(JSON.stringify(prompt)).toContain('Approved AppSpec revision 1')
     expect(JSON.stringify(prompt)).toContain('Do not start a persistent development server')
+    expect(JSON.stringify(prompt)).toContain('Owner-requested change for this run')
+    expect(JSON.stringify(prompt)).toContain('Make booking mobile-first and keep the current data flow.')
+    expect(JSON.stringify(prompt)).toContain('Preserve working behavior')
 
     result.ctx.emit('session/event', generation.session as never, {
       type: 'turn/end', seq: running.builds.at(-1)!.startSeq, time: Date.now(), data: { turn: 1, reason: { kind: 'completed' } },

@@ -224,6 +224,7 @@ const build = z.object({
   id: buildRunId,
   sessionId,
   specRevision: z.number().int().positive(),
+  instruction: nonEmpty.optional(),
   sourcePhase: z.enum(['specified', 'preview-ready', 'production']),
   startSeq: z.number().int().nonnegative(),
   status: z.enum(['running', 'waiting', 'failed', 'succeeded']),

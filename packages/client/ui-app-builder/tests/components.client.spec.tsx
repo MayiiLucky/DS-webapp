@@ -13,22 +13,21 @@ const draft: AppProjectSnapshot = {
   environments: [
     { name: 'development', status: 'unconfigured' },
     { name: 'preview', status: 'planning' },
-    { name: 'production', status: 'failed' },
+    { name: 'production', status: 'unconfigured' },
   ], releases: [], incidents: [], createdAt: '2026-08-26T01:00:00.000Z', updatedAt: '2026-08-26T01:00:00.000Z',
 }
 
 const specified: AppProjectSnapshot = {
-  ...draft, revision: 2, phase: 'specified', status: 'complete', updatedAt: '2026-08-26T01:00:02.000Z',
+  ...draft, revision: 2, phase: 'specified', status: 'complete',
+  workspace: { path: 'C:\\apps\\flow-studio', sessionId: 'session-1' as never },
+  updatedAt: '2026-08-26T01:00:02.000Z',
   spec: {
     schemaVersion: 1, revision: 1, preset: 'nextjs-supabase-vercel-v1', environments: ['development', 'preview', 'production'],
     family: 'operational', name: 'Flow Studio', description: 'Manage classes and reservations.', roles: [],
-    entities: [{
-      key: 'class' as never, name: 'Class', fields: [{ key: 'title' as never, name: 'Title', kind: 'text', required: true }],
-    }], pages: [{ key: 'home' as never, path: '/', title: 'Dashboard', allowedRoles: [] }], permissions: [],
-    workflows: [], integrations: [], cloudResources: [
-      { key: 'database' as never, capability: 'database', environment: 'production', required: true },
-      { key: 'storage' as never, capability: 'storage', environment: 'production', required: false },
-    ], acceptanceScenarios: [{ key: 'first-page' as never, name: 'Open page', steps: ['Open /'], expected: 'Dashboard is visible.' }],
+    entities: [{ key: 'class' as never, name: 'Class', fields: [{ key: 'title' as never, name: 'Title', kind: 'text', required: true }] }],
+    pages: [{ key: 'home' as never, path: '/', title: 'Dashboard', allowedRoles: [] }], permissions: [], workflows: [], integrations: [],
+    cloudResources: [{ key: 'database' as never, capability: 'database', environment: 'production', required: true }],
+    acceptanceScenarios: [{ key: 'first-page' as never, name: 'Open page', steps: ['Open /'], expected: 'Dashboard is visible.' }],
   },
 }
 
@@ -49,101 +48,85 @@ function props(projects: readonly AppProjectSnapshot[], overrides: Partial<AppBu
   } as AppBuilderWorkbenchProps
 }
 
+function primary(name: string): HTMLButtonElement {
+  return screen.getAllByRole('button', { name }).at(-1) as HTMLButtonElement
+}
+
 describe('AppBuilderWorkbench', () => {
-  it('renders an honest empty state and creates the first durable project', async () => {
+  it('starts with the user outcome and creates the first real build in one flow', async () => {
     const createProject = vi.fn().mockResolvedValue(draft)
-    const refresh = vi.fn().mockResolvedValue(undefined)
-    render(<AppBuilderWorkbench {...props([], { createProject, refresh })} />)
-    expect(screen.getByText(en.noProjectTitle)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: en.refresh }))
-    expect(refresh).toHaveBeenCalledOnce()
-    fireEvent.click(screen.getByRole('button', { name: en.newProject }))
-    const createForm = screen.getByLabelText(en.projectName).closest('form')!
-    fireEvent.submit(createForm)
-    expect(createProject).not.toHaveBeenCalled()
-    fireEvent.change(screen.getByLabelText(en.projectName), { target: { value: 'Flow Studio' } })
-    fireEvent.click(screen.getByRole('button', { name: en.create }))
-    await waitFor(() => { expect(createProject).toHaveBeenCalledWith('Flow Studio') })
+    const acceptSpec = vi.fn().mockResolvedValue(specified)
+    const pickWorkspace = vi.fn().mockResolvedValue('C:\\apps\\fresh')
+    const startBuild = vi.fn().mockResolvedValue(specified)
+    render(<AppBuilderWorkbench {...props([], { createProject, acceptSpec, pickWorkspace, startBuild })} />)
+
+    expect(screen.getByRole('heading', { name: en.welcomeTitle })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(en.ideaPrompt), { target: { value: 'Build a booking app for a small studio.' } })
+    fireEvent.change(screen.getByLabelText(en.projectName), { target: { value: 'Studio Booking' } })
+    fireEvent.click(primary(en.createFirstVersion))
+
+    await waitFor(() => { expect(startBuild).toHaveBeenCalledOnce() })
+    expect(createProject).toHaveBeenCalledWith('Studio Booking')
+    expect(pickWorkspace).toHaveBeenCalledOnce()
+    expect(acceptSpec.mock.calls[0]?.[1]).toMatchObject({ description: 'Build a booking app for a small studio.' })
+    expect(startBuild).toHaveBeenCalledWith(specified, 'C:\\apps\\fresh')
   })
 
-  it('shows loading, cancels creation, and reports a safe creation failure', async () => {
-    const createProject = vi.fn().mockRejectedValue(new Error('private transport detail'))
-    const loading = props([], {
-      useProjects: selector => selector({ phase: 'loading', projects: [] }),
-      createProject,
-    })
-    const view = render(<AppBuilderWorkbench {...loading} />)
-    expect(screen.getByText(en.loading)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: en.newProject }))
-    fireEvent.click(screen.getByRole('button', { name: en.cancel }))
-    expect(screen.queryByLabelText(en.projectName)).toBeNull()
-    view.rerender(<AppBuilderWorkbench {...props([], { createProject })} />)
-    fireEvent.click(screen.getByRole('button', { name: en.newProject }))
-    fireEvent.change(screen.getByLabelText(en.projectName), { target: { value: 'Broken project' } })
-    fireEvent.click(screen.getByRole('button', { name: en.create }))
-    expect((await screen.findByRole('alert')).textContent).toBe(en.operationFailed)
-    expect(screen.queryByText('private transport detail')).toBeNull()
+  it('uses a workflow example as editable input rather than a restrictive app type', () => {
+    render(<AppBuilderWorkbench {...props([])} />)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(en.templateBooking) }))
+    expect(screen.getByLabelText(en.ideaPrompt)).toHaveProperty('value', en.templateBookingPrompt)
   })
 
-  it('accepts the explicit first-slice AppSpec and keeps generation gated on the committed spec', async () => {
-    const acceptSpec = vi.fn<AppBuilderWorkbenchProps['acceptSpec']>().mockResolvedValue(specified)
-    render(<AppBuilderWorkbench {...props([draft], { acceptSpec })} />)
-    expect(await screen.findByText(en.noPreviewTitle)).toBeTruthy()
-    fireEvent.change(screen.getByLabelText(en.purpose), { target: { value: 'Manage classes.' } })
+  it('turns an existing draft into a specification and Harness build', async () => {
+    const acceptSpec = vi.fn().mockResolvedValue(specified)
+    const startBuild = vi.fn().mockResolvedValue(specified)
+    render(<AppBuilderWorkbench {...props([draft], { acceptSpec, startBuild })} />)
+
+    fireEvent.change(await screen.findByLabelText(en.ideaPrompt), { target: { value: 'Manage classes and reservations.' } })
     fireEvent.change(screen.getByLabelText(en.family), { target: { value: 'transactional' } })
     fireEvent.change(screen.getByLabelText(en.pageTitle), { target: { value: 'Schedule' } })
     fireEvent.change(screen.getByLabelText(en.pagePath), { target: { value: '/schedule' } })
-    fireEvent.change(screen.getByLabelText(en.expected), { target: { value: 'A member sees available classes.' } })
-    const accept = screen.getByRole('button', { name: en.acceptSpec })
-    fireEvent.submit(accept.closest('form')!)
-    await waitFor(() => { expect(acceptSpec).toHaveBeenCalledOnce() })
-    const request = acceptSpec.mock.calls[0]?.[1]
-    expect(request).toMatchObject({
-      family: 'transactional', description: 'Manage classes.',
-      pages: [{ title: 'Schedule', path: '/schedule' }],
-      acceptanceScenarios: [{ expected: 'A member sees available classes.' }],
+    fireEvent.click(primary(en.createFirstVersion))
+
+    await waitFor(() => { expect(startBuild).toHaveBeenCalledOnce() })
+    expect(acceptSpec.mock.calls[0]?.[1]).toMatchObject({
+      family: 'transactional', description: 'Manage classes and reservations.', pages: [{ title: 'Schedule', path: '/schedule' }],
     })
-    expect(screen.getByRole('button', { name: en.generate })).toHaveProperty('disabled', true)
-    expect(screen.getByRole('button', { name: en.publish })).toHaveProperty('disabled', true)
   })
 
-  it('renders the accepted durable projection, viewport switch, and safe operation error', async () => {
-    const acceptSpec = vi.fn<AppBuilderWorkbenchProps['acceptSpec']>().mockRejectedValue(new Error('private stack'))
-    render(<AppBuilderWorkbench {...props([specified], { acceptSpec })} />)
+  it('passes a plain-language refinement into the real Harness build contract', async () => {
+    const startBuild = vi.fn().mockResolvedValue(specified)
+    render(<AppBuilderWorkbench {...props([specified], { startBuild })} />)
+
+    fireEvent.change(await screen.findByLabelText(en.changePrompt), { target: { value: 'Show the next available class first on mobile.' } })
+    fireEvent.click(primary(en.applyChange))
+
+    await waitFor(() => {
+      expect(startBuild).toHaveBeenCalledWith(specified, 'C:\\apps\\flow-studio', 'Show the next available class first on mobile.')
+    })
+    expect(screen.queryByRole('button', { name: /publish/i })).toBeNull()
+  })
+
+  it('switches the preview viewport and keeps technical controls progressively disclosed', async () => {
+    render(<AppBuilderWorkbench {...props([specified])} />)
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy()
-    expect(screen.getByText('nextjs-supabase-vercel-v1')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: en.mobile }))
     expect(screen.getByRole('button', { name: en.mobile }).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(screen.getByRole('button', { name: en.desktop }))
-    expect(screen.getByRole('button', { name: en.desktop }).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(screen.getByRole('button', { name: en.acceptSpec }))
-    expect((await screen.findByRole('alert')).textContent).toBe(en.operationFailed)
-    expect(screen.queryByText('private stack')).toBeNull()
+    expect(screen.getByText(en.technicalDetails).closest('details')?.hasAttribute('open')).toBe(false)
+    const buildSettings = screen.getByText(en.buildSettings).closest('details')
+    expect(buildSettings?.hasAttribute('open')).toBe(false)
+    fireEvent.click(screen.getByText(en.buildSettings))
+    expect(buildSettings?.hasAttribute('open')).toBe(true)
   })
 
-  it('selects a workspace and sends the accepted project through the real build action', async () => {
-    const pickWorkspace = vi.fn().mockResolvedValue('C:\\apps\\flow-studio')
-    const startBuild = vi.fn().mockResolvedValue(specified)
-    render(<AppBuilderWorkbench {...props([specified], { pickWorkspace, startBuild })} />)
-    fireEvent.click(await screen.findByRole('button', { name: en.chooseFolder }))
-    await waitFor(() => { expect(pickWorkspace).toHaveBeenCalledOnce() })
-    fireEvent.click(screen.getByRole('button', { name: en.generate }))
-    await waitFor(() => { expect(startBuild).toHaveBeenCalledWith(specified, 'C:\\apps\\flow-studio') })
-  })
-
-  it('renders every durable status and switches the selected project', async () => {
-    const projects: AppProjectSnapshot[] = [
-      { ...specified, id: 'working' as never, title: 'Working', status: 'working' },
-      { ...draft, id: 'waiting' as never, title: 'Waiting', status: 'waiting' },
-      { ...draft, id: 'failed' as never, title: 'Failed', status: 'failed' },
-    ]
-    render(<AppBuilderWorkbench {...props(projects)} />)
-    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy()
-    expect(screen.getByText('Class')).toBeTruthy()
-    expect(screen.getByText(en.optional)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /Waiting/ }))
-    expect(await screen.findByText(en.noPreviewTitle)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /Failed/ }))
-    expect((await screen.findAllByText(en.statusFailed)).length).toBeGreaterThan(1)
+  it('shows a safe recoverable error without exposing transport details', async () => {
+    const startBuild = vi.fn().mockRejectedValue(new Error('private stack and API secret'))
+    render(<AppBuilderWorkbench {...props([specified], { startBuild })} />)
+    fireEvent.change(await screen.findByLabelText(en.changePrompt), { target: { value: 'Shorten the mobile flow.' } })
+    fireEvent.click(primary(en.applyChange))
+    expect((await screen.findByRole('alert')).textContent).toContain(en.operationFailed)
+    expect(screen.queryByText(/private stack/)).toBeNull()
+    expect(screen.getByRole('button', { name: en.retry })).toBeTruthy()
   })
 })
